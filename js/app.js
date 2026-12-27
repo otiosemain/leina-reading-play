@@ -1,14 +1,26 @@
-/* Reading Play - screens: Home (4 doors), Listen & Pick, Fill the Letter, Pet picker */
+/* Reading Play - screens: Home (4 doors), Listen & Pick, Fill the Letter, Storybook, Pet picker */
 (function () {
   var D = window.RP_DATA, S = window.RPStore, A = window.RPAudio, P = window.RPPets;
+  var STORIES = window.RP_STORIES || [], ART = window.RPStoryArt;
   var app = document.getElementById("app"), overlay = document.getElementById("overlay");
-  var game = null; /* { mode, level, items, i, wrong, solved, tries } */
+  var game = null; /* { mode, level, items, i, firstTry, solved, tried } */
+  var reader = null; /* { story, pageIdx, view: "page"|"recap"|"question"|"done", cueTimer, solved } */
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function levelWords(l) { return D.words.filter(function (w) { return w.level === l; }); }
   function petId() { return S.get().selectedPet; }
   function pet() { return P.get(petId()) || P.get("kitty"); }
+
+  function clearReaderTimer() {
+    if (reader && reader.cueTimer) { clearTimeout(reader.cueTimer); reader.cueTimer = null; }
+  }
+
+  function completedStoriesCount() {
+    var st = S.get().stories || {}, n = 0;
+    STORIES.forEach(function (b) { if (st[b.id] && st[b.id].done > 0) n++; });
+    return n;
+  }
 
   function counters() {
     var s = S.get();
@@ -20,14 +32,16 @@
 
   /* ---------------- Home ---------------- */
   function renderHome() {
-    game = null; A.stop();
+    clearReaderTimer();
+    game = null; reader = null; A.stop();
     var s = S.get(), p = pet(), chosen = !!petId();
-    var nextDoor = (s.rounds.listen || 0) <= (s.rounds.spell || 0) ? "listen" : "spell";
+    var doneStories = completedStoriesCount();
+    var nextDoor = (s.rounds.listen || 0) <= (s.rounds.spell || 0) ? "listen" : (doneStories < STORIES.length ? "story" : "spell");
     var lv = D.levels.map(function (l) {
       if (!l.open) return '<button class="lvl locked" type="button" data-locked="' + l.id + '" aria-label="' + l.name + ' coming soon">🔒 ' + l.name + '<small>' + l.sub + '</small></button>';
       return '<button class="lvl on" type="button" aria-pressed="true">' + l.name + '<small>' + l.sub + '</small></button>';
     }).join("");
-    var n1 = levelWords(1).length;
+    var storyMeta = doneStories >= STORIES.length ? (doneStories + " of " + STORIES.length + " ⭐") : (doneStories + " of " + STORIES.length + " stories");
     app.innerHTML = topbar() +
       '<section class="stage" aria-label="Your buddy">' +
         '<div class="pet" id="stagePet">' + p.svg + '</div>' +
@@ -39,7 +53,7 @@
       '<main class="doors" aria-label="Choose a game">' +
         door("listen", "d1", "👂", "Listen &amp; Pick", "Hear it, tap the word", "Level 1 · " + (s.rounds.listen || 0) + " rounds", nextDoor === "listen") +
         door("spell", "d2", "✏️", "Fill the Letter", "Find the missing letter", "Level 1 · " + (s.rounds.spell || 0) + " rounds", nextDoor === "spell") +
-        door("story", "d3 soon", "📖", "Storybook", "Silly stories", "Coming next!", false) +
+        door("story", "d3", "📖", "Storybook", "Silly picture books", storyMeta, nextDoor === "story") +
         door("pets", "d4", "🎁", "Pet &amp; Blind Box", "Pick your buddy", chosen ? p.name : "Choose one!", false) +
       '</main>';
     document.getElementById("switchPet").onclick = function () { openPets(false); };
@@ -49,7 +63,7 @@
         var d = b.getAttribute("data-door");
         A.chimeTap();
         if (d === "listen" || d === "spell") { if (!petId()) { openPets(true, function () { startRound(d); }); } else startRound(d); }
-        else if (d === "story") openStoryPreview();
+        else if (d === "story") { if (!petId()) { openPets(true, function () { renderStoryShelf(); }); } else renderStoryShelf(); }
         else if (d === "pets") openPets(false);
       };
     });
@@ -85,29 +99,29 @@
     Array.prototype.forEach.call(overlay.querySelectorAll("[data-pet]"), function (b) {
       b.onclick = function () {
         var id = b.getAttribute("data-pet");
-        S.setPet(id); A.chimeOk(); A.say(P.get(id).hello);
+        S.setPet(id);
+        A.chimeOk();
         closeOverlay();
-        if (after) after(); else if (!game) renderHome(); else renderGame();
+        renderHome();
+        toast(P.get(id).name + " is your buddy! 💖");
+        if (after) setTimeout(after, 200);
       };
     });
-    var c = document.getElementById("closePets"); if (c) c.onclick = closeOverlay;
+    var done = document.getElementById("closePets");
+    if (done) done.onclick = closeOverlay;
+    overlay.onclick = function (e) { if (e.target === overlay && petId()) closeOverlay(); };
   }
-  function openStoryPreview() {
-    overlay.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h2>Storybook 📖</h2>' +
-      '<div class="icons" style="font-size:56px" aria-hidden="true">🦄 🍰 😂</div>' +
-      '<p>Silly illustrated stories with funny jokes are coming next! Your buddy can\'t wait.</p>' +
-      '<div class="nextrow"><button class="btn next" type="button" id="closeStory">OK!</button></div></div>';
-    overlay.hidden = false;
-    document.getElementById("closeStory").onclick = closeOverlay;
-  }
-  var toastT;
+
+  var toastT = null;
   function toast(msg) {
-    var t = document.getElementById("toast"); t.textContent = msg; t.hidden = false;
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 1800);
   }
 
-  /* ---------------- Rounds ---------------- */
+  /* ---------------- Rounds (Step 1) ---------------- */
   function startRound(mode) {
+    clearReaderTimer(); reader = null;
     var items = shuffle(levelWords(1)).slice(0, D.roundSize);
     game = { mode: mode, level: 1, items: items, i: 0, firstTry: 0, solved: false };
     renderGame();
@@ -213,7 +227,6 @@
   }
 
   function renderResult() {
-    var s = S.get();
     S.finishRound(game.mode);
     var stars = game.firstTry >= 5 ? 3 : game.firstTry >= 3 ? 2 : 1;
     S.addStars(stars);
@@ -230,6 +243,281 @@
     document.getElementById("home2").onclick = renderHome;
   }
 
-  window.RPApp = { home: renderHome, store: S };
+  /* ---------------- Phase 2: Storybook ---------------- */
+  function sentenceButtonsHtml(sentence) {
+    return sentence.split(" ").map(function (tok, idx) {
+      return '<button class="word-tap" type="button" data-word="' + esc(tok) + '" data-widx="' + idx + '">' + esc(tok) + '</button>';
+    }).join("");
+  }
+
+  function wireWordTaps(container) {
+    Array.prototype.forEach.call(container.querySelectorAll(".word-tap"), function (btn) {
+      btn.onclick = function () {
+        Array.prototype.forEach.call(container.querySelectorAll(".word-tap.speaking"), function (x) { x.classList.remove("speaking"); });
+        btn.classList.add("speaking");
+        A.playStoryWord(btn.getAttribute("data-word"), false);
+        setTimeout(function () { btn.classList.remove("speaking"); }, 650);
+      };
+    });
+  }
+
+  function renderStoryShelf() {
+    clearReaderTimer();
+    game = null; reader = null; A.stop();
+    var cards = STORIES.map(function (st) {
+      var prog = S.getStory(st.id);
+      var badge = prog.done > 0
+        ? '<span class="book-badge" aria-label="Earned stars">⭐ ' + prog.stars + '</span>'
+        : '<span class="book-badge new">New!</span>';
+      return '<article class="book-card" data-story-card="' + st.id + '">' +
+        '<button class="book-cover-btn" type="button" data-open-story="' + st.id + '" aria-label="Read ' + esc(st.title) + '">' +
+          ART.get(st.coverArt, st.fallbackEmoji, st.title) +
+        '</button>' +
+        '<div class="book-head"><h2 class="book-title">' + esc(st.title) + '</h2>' + badge + '</div>' +
+        '<div class="book-actions">' +
+          '<button class="btn soft" type="button" data-hear-title="' + st.id + '" aria-label="Hear title ' + esc(st.title) + '">🔊 Hear</button>' +
+          '<button class="btn" type="button" data-open-story="' + st.id + '">Read ▶</button>' +
+        '</div>' +
+      '</article>';
+    }).join("");
+
+    app.innerHTML =
+      '<div class="story-topbar">' +
+        '<button class="btn soft back" type="button" id="shelfHome">🏠 Home</button>' +
+        '<strong class="story-title-bar">📖 Storybook</strong>' +
+        counters() +
+      '</div>' +
+      '<div class="shelf-intro"><h1>Pick a silly story!</h1><p>Level 1 mini-books · Tap a book to read</p></div>' +
+      '<section class="shelf" aria-label="Storybook shelf">' + cards + '</section>';
+
+    document.getElementById("shelfHome").onclick = renderHome;
+    Array.prototype.forEach.call(app.querySelectorAll("[data-hear-title]"), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute("data-hear-title");
+        var st = STORIES.filter(function (x) { return x.id === id; })[0];
+        if (st) A.playClip(st.titleAudio, st.title, false);
+      };
+    });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-open-story]"), function (b) {
+      b.onclick = function () {
+        A.chimeTap();
+        openStory(b.getAttribute("data-open-story"));
+      };
+    });
+  }
+
+  function openStory(id) {
+    var st = STORIES.filter(function (x) { return x.id === id; })[0];
+    if (!st) return renderStoryShelf();
+    clearReaderTimer();
+    reader = { story: st, pageIdx: 0, view: "page", cueTimer: null, solved: false };
+    renderStoryPage();
+  }
+
+  function storyDotsHtml(total, idx) {
+    var dots = [];
+    for (var k = 0; k < total; k++) {
+      dots.push('<span class="dot' + (k < idx ? " done" : k === idx ? " now" : "") + '"></span>');
+    }
+    return '<div class="steps"><div class="dots" aria-hidden="true">' + dots.join("") + '</div><span class="stepnum">Page ' + (idx + 1) + ' of ' + total + '</span></div>';
+  }
+
+  function renderStoryPage() {
+    clearReaderTimer();
+    A.stop();
+    var st = reader.story, idx = reader.pageIdx, page = st.pages[idx];
+    var total = st.pages.length;
+    reader.view = "page";
+
+    app.innerHTML =
+      '<div class="story-topbar">' +
+        '<button class="btn soft back" type="button" id="backShelf">← Books</button>' +
+        storyDotsHtml(total, idx) +
+        counters() +
+      '</div>' +
+      '<section class="story-card" aria-label="Story page ' + (idx + 1) + '">' +
+        '<div class="story-stage">' + ART.get(page.art, page.emoji, page.text) + '</div>' +
+        '<div class="read-cue" id="readCue">🔊 Listen, then read aloud!</div>' +
+        '<div class="story-sentence" id="storySentence" aria-label="Story sentence">' + sentenceButtonsHtml(page.text) + '</div>' +
+        '<div class="story-controls">' +
+          '<button class="btn" type="button" id="storyReplay">🔊 Replay</button>' +
+          '<button class="btn sun" type="button" id="storySlow">🐢 Slow</button>' +
+        '</div>' +
+        '<div class="story-next-row">' +
+          '<button class="btn next" type="button" id="storyNext">Next ➜</button>' +
+        '</div>' +
+      '</section>';
+
+    document.getElementById("backShelf").onclick = renderStoryShelf;
+    wireWordTaps(document.getElementById("storySentence"));
+
+    function setYourTurn() {
+      var cue = document.getElementById("readCue");
+      if (cue) {
+        cue.className = "read-cue turn";
+        cue.textContent = "🌟 Your turn to read aloud!";
+      }
+    }
+
+    function playPage(slow) {
+      clearReaderTimer();
+      var cue = document.getElementById("readCue");
+      if (cue) {
+        cue.className = "read-cue";
+        cue.textContent = slow ? "🐢 Listening slowly..." : "🔊 Listen, then read aloud!";
+      }
+      A.playClip(page.audio, page.text, slow, function () {
+        if (reader && reader.view === "page" && reader.pageIdx === idx) setYourTurn();
+      });
+      reader.cueTimer = setTimeout(setYourTurn, slow ? 5200 : 3600);
+    }
+
+    document.getElementById("storyReplay").onclick = function () { playPage(false); };
+    document.getElementById("storySlow").onclick = function () { playPage(true); };
+    document.getElementById("storyNext").onclick = function () {
+      A.chimeTap();
+      if (idx + 1 < total) {
+        reader.pageIdx++;
+        renderStoryPage();
+      } else {
+        renderStoryRecap();
+      }
+    };
+
+    setTimeout(function () {
+      if (reader && reader.view === "page" && reader.pageIdx === idx) playPage(false);
+    }, 220);
+  }
+
+  function renderStoryRecap() {
+    clearReaderTimer();
+    A.stop();
+    var st = reader.story;
+    reader.view = "recap";
+
+    var linesHtml = st.pages.map(function (p, i) {
+      return '<div class="recap-line"><span class="recap-num" aria-hidden="true">' + (i + 1) + '</span>' +
+        '<div class="recap-words">' + sentenceButtonsHtml(p.text) + '</div></div>';
+    }).join("");
+
+    app.innerHTML =
+      '<div class="story-topbar">' +
+        '<button class="btn soft back" type="button" id="backShelf">← Books</button>' +
+        '<strong class="story-title-bar">📖 Full Story</strong>' +
+        counters() +
+      '</div>' +
+      '<section class="story-card" aria-label="Full story recap">' +
+        '<div class="recap-head">' +
+          '<div class="pet">' + pet().svg + '</div>' +
+          '<div><h2>' + esc(st.title) + '</h2><p>Read the whole story! Tap any word for help.</p></div>' +
+        '</div>' +
+        '<div class="story-controls">' +
+          '<button class="btn" type="button" id="fullPlay">🔊 Read the whole story</button>' +
+          '<button class="btn sun" type="button" id="fullSlow">🐢 Slow</button>' +
+        '</div>' +
+        '<div class="recap-lines" id="recapLines">' + linesHtml + '</div>' +
+        '<div class="story-next-row">' +
+          '<button class="btn next" type="button" id="toQuestion">Story Check ⭐</button>' +
+        '</div>' +
+      '</section>';
+
+    document.getElementById("backShelf").onclick = renderStoryShelf;
+    wireWordTaps(document.getElementById("recapLines"));
+    document.getElementById("fullPlay").onclick = function () { A.playClip(st.fullAudio, st.pages.map(function (p) { return p.text; }).join(" "), false); };
+    document.getElementById("fullSlow").onclick = function () { A.playClip(st.fullAudio, st.pages.map(function (p) { return p.text; }).join(" "), true); };
+    document.getElementById("toQuestion").onclick = function () { A.chimeTap(); renderStoryQuestion(); };
+  }
+
+  function renderStoryQuestion() {
+    clearReaderTimer();
+    A.stop();
+    var st = reader.story, q = st.question;
+    reader.view = "question";
+    reader.solved = false;
+    var opts = shuffle(q.options);
+
+    app.innerHTML =
+      '<div class="story-topbar">' +
+        '<button class="btn soft back" type="button" id="backShelf">← Books</button>' +
+        '<strong class="story-title-bar">⭐ Story Check</strong>' +
+        counters() +
+      '</div>' +
+      '<section class="story-card" aria-label="Story question">' +
+        '<h2 class="q-prompt">' + esc(q.text) + '</h2>' +
+        '<div class="story-controls">' +
+          '<button class="btn" type="button" id="qListen">🔊 Listen</button>' +
+          '<button class="btn sun" type="button" id="qSlow">🐢 Slow</button>' +
+        '</div>' +
+        '<div class="q-grid" id="qGrid">' + opts.map(function (o) {
+          return '<button class="q-opt" type="button" data-qopt="' + o.id + '" data-correct="' + (o.correct ? "1" : "0") + '">' +
+            '<span class="q-opt-art">' + ART.get(o.art, o.emoji, o.label) + '</span>' +
+            '<span class="q-opt-label">' + esc(o.label) + '</span>' +
+          '</button>';
+        }).join("") + '</div>' +
+        '<div class="feedback" id="qFb"></div>' +
+      '</section>';
+
+    document.getElementById("backShelf").onclick = renderStoryShelf;
+    document.getElementById("qListen").onclick = function () { A.playClip(q.audio, q.text, false); };
+    document.getElementById("qSlow").onclick = function () { A.playClip(q.audio, q.text, true); };
+
+    Array.prototype.forEach.call(app.querySelectorAll("#qGrid .q-opt"), function (btn) {
+      btn.onclick = function () {
+        if (reader.solved) return;
+        var fb = document.getElementById("qFb");
+        var isRight = btn.getAttribute("data-correct") === "1";
+        if (!isRight) {
+          btn.classList.remove("try"); void btn.offsetWidth; btn.classList.add("try");
+          fb.className = "feedback try";
+          fb.textContent = "Try again! 💪";
+          A.chimeTry();
+          setTimeout(function () {
+            if (reader && reader.view === "question" && !reader.solved) A.playClip(q.audio, q.text, false);
+          }, 650);
+          return; /* zero penalty: stars & coins never decrease */
+        }
+        reader.solved = true;
+        btn.classList.add("good");
+        Array.prototype.forEach.call(app.querySelectorAll("#qGrid .q-opt"), function (b) { b.disabled = true; });
+        var reward = S.finishStory(st.id, 15, 2, 5);
+        A.chimeWin();
+        refreshCounters();
+        fb.className = "feedback good";
+        fb.innerHTML = '<span class="cheer-pet">' + pet().svg + '</span><span>🎉 Yay! You got it!</span>';
+        setTimeout(function () {
+          if (reader && reader.story.id === st.id) renderStoryDone(st, reward);
+        }, 700);
+      };
+    });
+
+    setTimeout(function () {
+      if (reader && reader.view === "question" && !reader.solved) A.playClip(q.audio, q.text, false);
+    }, 250);
+  }
+
+  function renderStoryDone(st, reward) {
+    clearReaderTimer();
+    reader.view = "done";
+    var rewardLine = reward.isFirst
+      ? '⭐⭐ +2 stars · +15 🪙'
+      : '⭐ Great re-read! +' + reward.coinsAdded + ' 🪙';
+
+    app.innerHTML = topbar() +
+      '<section class="card result" aria-label="Story finished">' +
+        '<div class="pet">' + pet().svg + '</div>' +
+        '<h2>Story complete! 🎉</h2>' +
+        '<div class="stars-earned">' + rewardLine + '</div>' +
+        '<p>You finished "' + esc(st.title) + '"! Total coins: 🪙 ' + S.get().coins + '</p>' +
+        '<div class="row">' +
+          '<button class="btn next" type="button" id="moreStories">More Stories 📚</button>' +
+          '<button class="btn soft big" type="button" id="storyHome">🏠 Home</button>' +
+        '</div>' +
+      '</section>';
+
+    document.getElementById("moreStories").onclick = renderStoryShelf;
+    document.getElementById("storyHome").onclick = renderHome;
+  }
+
+  window.RPApp = { home: renderHome, stories: renderStoryShelf, store: S };
   renderHome();
 })();

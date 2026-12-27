@@ -1,8 +1,10 @@
 /* Reading Play - voice + chimes.
-   Step 1 uses the browser voice (Web Speech API). Recorded voice clips are added
-   later: playWord() checks audio/<id>.mp3 first and falls back to speech. */
+   Plays pre-generated Kokoro af_bella MP3 clips first (supporting Slow 0.72x
+   with pitch preservation), falling back to browser Web Speech only if a clip
+   fails to load or play. */
 (function () {
-  var ctx = null, current = null, clipOk = {};
+  var ctx = null, current = null, clipFail = {};
+
   function ac() {
     try {
       if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -10,6 +12,7 @@
     } catch (e) {}
     return ctx;
   }
+
   function tone(freq, start, dur, type, vol) {
     var c = ac(); if (!c) return;
     var o = c.createOscillator(), g = c.createGain();
@@ -21,6 +24,7 @@
     o.connect(g); g.connect(c.destination);
     o.start(t); o.stop(t + dur + 0.05);
   }
+
   function pickVoice() {
     if (!window.speechSynthesis) return null;
     var vs = speechSynthesis.getVoices() || [];
@@ -30,37 +34,64 @@
     for (var k = 0; k < vs.length; k++) if (/^en/i.test(vs[k].lang)) return vs[k];
     return null;
   }
-  function speak(text, slow) {
-    if (!window.speechSynthesis) return;
+
+  function speak(text, slow, onDone) {
+    if (!window.speechSynthesis) { if (onDone) setTimeout(onDone, 400); return; }
     try { speechSynthesis.cancel(); } catch (e) {}
     var u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US"; u.rate = slow ? 0.72 : 0.95; u.pitch = 1.1;
     var v = pickVoice(); if (v) u.voice = v;
+    if (onDone) { u.onend = onDone; u.onerror = onDone; }
     speechSynthesis.speak(u);
   }
+
   function stop() {
-    if (current) { try { current.pause(); } catch (e) {} current = null; }
+    if (current) {
+      try { current.onended = null; current.onerror = null; current.pause(); } catch (e) {}
+      current = null;
+    }
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
   }
-  /* id: clip name (e.g. "cat"); text: what to say if no clip */
-  function play(id, text, slow) {
+
+  function playClip(url, fallbackText, slow, onDone) {
     stop(); ac();
-    /* Recorded clips are not bundled yet (added after Step 1): speak directly, no 404 requests. */
-    if (!window.RP_DATA.clipsReady || clipOk[id] === false) { speak(text, slow); return; }
-    var a = new Audio("audio/" + id + ".mp3");
+    if (!url || clipFail[url]) { speak(fallbackText || "", slow, onDone); return; }
+    var a = new Audio(url);
     a.preload = "auto";
     a.playbackRate = slow ? 0.72 : 1;
     try { a.preservesPitch = true; a.mozPreservesPitch = true; a.webkitPreservesPitch = true; } catch (e) {}
-    var fell = false;
-    function fallback() { if (fell) return; fell = true; clipOk[id] = false; if (current === a) current = null; speak(text, slow); }
+    var done = false;
+    function finish() { if (done) return; done = true; if (current === a) current = null; if (onDone) onDone(); }
+    function fallback() {
+      if (done) return;
+      done = true;
+      clipFail[url] = true;
+      if (current === a) current = null;
+      speak(fallbackText || "", slow, onDone);
+    }
     a.addEventListener("error", fallback);
-    a.addEventListener("playing", function () { clipOk[id] = true; });
+    a.addEventListener("ended", finish);
     current = a;
     var p = a.play();
     if (p && p.catch) p.catch(fallback);
   }
+
+  function wordKey(raw) {
+    return String(raw || "").toLowerCase().replace(/[^a-z']/g, "").replace(/'/g, "");
+  }
+
   window.RPAudio = {
-    playWord: function (w, slow) { play(w.id, w.word, slow); },
+    playWord: function (w, slow) {
+      var k = wordKey(w && (w.id || w.word || w));
+      var text = (w && w.word) ? w.word : String(w || "");
+      playClip("audio/words/" + k + ".mp3", text, slow);
+    },
+    playStoryWord: function (rawWord, slow) {
+      var k = wordKey(rawWord);
+      if (!k) return;
+      playClip("audio/words/" + k + ".mp3", rawWord, slow);
+    },
+    playClip: playClip,
     say: function (text, slow) { stop(); speak(text, slow); },
     stop: stop,
     chimeOk: function () { tone(523, 0, 0.18, "triangle"); tone(659, 0.1, 0.18, "triangle"); tone(784, 0.2, 0.2, "triangle"); tone(1047, 0.3, 0.35, "triangle"); },

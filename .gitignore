@@ -3,3 +3,4 @@ SPEC.md
 tests/
 node_modules/
 .DS_Store
+scripts/
