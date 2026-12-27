@@ -1,6 +1,7 @@
 /* Reading Play - local save layer (localStorage key: leina-reading-play-v1).
-   Cloud sync comes later; mergeState() is ready for it and never lets a chosen
-   pet revert to a default or an empty value. Phase 2 extends additively with stories. */
+   Cloud sync (js/sync.js) builds on mergeState() / mergeProgress(), which never lets a
+   chosen pet revert to a default or an empty value. Phase 2 extends additively with stories.
+   Every local change notifies onChange() listeners so cloud sync can save (debounced). */
 (function () {
   var KEY = "leina-reading-play-v1";
   var PETS = ["kitty", "rabbit", "unicorn"];
@@ -17,10 +18,11 @@
     Object.keys(obj).forEach(function (id) {
       var v = obj[id];
       if (v && typeof v === "object") {
-        out[id] = {
-          done: Math.max(0, Number(v.done) || 0),
-          stars: Math.max(0, Number(v.stars) || 0)
-        };
+        out[id] = {};
+        for (var f in v) if (Object.prototype.hasOwnProperty.call(v, f)) out[id][f] = v[f];
+        out[id].done = Math.max(0, Number(v.done) || 0);
+        out[id].stars = Math.max(0, Number(v.stars) || 0);
+        if (v.lastAt !== undefined) out[id].lastAt = Math.max(0, Number(v.lastAt) || 0);
       }
     });
     return out;
@@ -47,43 +49,81 @@
   }
 
   var state = load();
+  var listeners = [];
+  function notify(reason) {
+    listeners.slice().forEach(function (fn) { try { fn(reason, state); } catch (e) {} });
+  }
 
   function save() {
     state.updatedAt = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    notify("local");
   }
 
   /* Additive, zero-penalty merge. Pet: newest explicit choice wins; a set pet is
-     never replaced by null/empty. */
+     never replaced by null/empty and never reverts to a default. */
+  function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+  function num(x) { return Math.max(0, Number(x) || 0); }
+
+  function mergeMastered(a, b) {
+    a = a == null ? [] : a; b = b == null ? [] : b;
+    if (Array.isArray(a) && Array.isArray(b)) {
+      var seen = {}, out = [];
+      a.concat(b).forEach(function (w) { if (w != null && !seen[w]) { seen[w] = 1; out.push(w); } });
+      return out;
+    }
+    /* count maps (or mixed): union of keys, Math.max per word count */
+    function toMap(x) {
+      var m = {};
+      if (Array.isArray(x)) x.forEach(function (w) { if (w != null) m[w] = Math.max(m[w] || 0, 1); });
+      else if (isObj(x)) Object.keys(x).forEach(function (w) { m[w] = Math.max(m[w] || 0, num(x[w])); });
+      return m;
+    }
+    var ma = toMap(a), mb = toMap(b), mo = {};
+    Object.keys(ma).concat(Object.keys(mb)).forEach(function (w) { mo[w] = Math.max(ma[w] || 0, mb[w] || 0); });
+    return mo;
+  }
+
   function mergeState(local, cloud) {
     var out = fresh(), k;
-    local = local || fresh(); cloud = cloud || fresh();
-    for (k in out) if (local[k] !== undefined) out[k] = local[k];
-    out.coins = Math.max(Number(local.coins) || 0, Number(cloud.coins) || 0);
-    out.stars = Math.max(Number(local.stars) || 0, Number(cloud.stars) || 0);
-    var set = {};
-    (local.mastered || []).concat(cloud.mastered || []).forEach(function (w) { set[w] = 1; });
-    out.mastered = Object.keys(set);
-    out.rounds = {
-      listen: Math.max((local.rounds || {}).listen || 0, (cloud.rounds || {}).listen || 0),
-      spell: Math.max((local.rounds || {}).spell || 0, (cloud.rounds || {}).spell || 0)
-    };
-    var ls = cleanStories(local.stories), cs = cleanStories(cloud.stories), ms = {};
+    local = isObj(local) ? local : fresh(); cloud = isObj(cloud) ? cloud : {};
+    /* keep unknown/extra fields (lossless): cloud first, then local wins on conflicts */
+    for (k in cloud) if (Object.prototype.hasOwnProperty.call(cloud, k) && cloud[k] !== undefined) out[k] = cloud[k];
+    for (k in local) if (Object.prototype.hasOwnProperty.call(local, k) && local[k] !== undefined) out[k] = local[k];
+    out.v = 1;
+    out.coins = Math.max(num(local.coins), num(cloud.coins));
+    out.stars = Math.max(num(local.stars), num(cloud.stars));
+    out.mastered = mergeMastered(local.mastered, cloud.mastered);
+    var lr = isObj(local.rounds) ? local.rounds : {}, cr = isObj(cloud.rounds) ? cloud.rounds : {}, ro = {};
+    Object.keys(lr).concat(Object.keys(cr)).forEach(function (m) { ro[m] = Math.max(num(lr[m]), num(cr[m])); });
+    if (ro.listen === undefined) ro.listen = 0;
+    if (ro.spell === undefined) ro.spell = 0;
+    out.rounds = ro;
+    var ls = isObj(local.stories) ? local.stories : {}, cs = isObj(cloud.stories) ? cloud.stories : {}, ms = {};
     Object.keys(ls).concat(Object.keys(cs)).forEach(function (id) {
-      var a = ls[id] || { done: 0, stars: 0 }, b = cs[id] || { done: 0, stars: 0 };
-      ms[id] = { done: Math.max(a.done, b.done), stars: Math.max(a.stars, b.stars) };
+      if (ms[id]) return;
+      var a = isObj(ls[id]) ? ls[id] : {}, b = isObj(cs[id]) ? cs[id] : {}, o = {};
+      for (var f in b) if (Object.prototype.hasOwnProperty.call(b, f)) o[f] = b[f];
+      for (var g in a) if (Object.prototype.hasOwnProperty.call(a, g)) o[g] = a[g];
+      o.done = Math.max(num(a.done), num(b.done));
+      o.stars = Math.max(num(a.stars), num(b.stars));
+      if (a.lastAt !== undefined || b.lastAt !== undefined) o.lastAt = Math.max(num(a.lastAt), num(b.lastAt));
+      ms[id] = o;
     });
     out.stories = ms;
     var lp = validPet(local.selectedPet) ? local.selectedPet : null;
     var cp = validPet(cloud.selectedPet) ? cloud.selectedPet : null;
+    var lt = num(local.petUpdatedAt), ct = num(cloud.petUpdatedAt);
     if (lp && cp) {
-      var pick = (Number(cloud.petUpdatedAt) || 0) > (Number(local.petUpdatedAt) || 0) ? "c" : "l";
-      out.selectedPet = pick === "c" ? cp : lp;
-      out.petUpdatedAt = Math.max(Number(local.petUpdatedAt) || 0, Number(cloud.petUpdatedAt) || 0);
+      out.selectedPet = ct > lt ? cp : lp;          /* tie keeps the local choice */
+      out.petUpdatedAt = Math.max(lt, ct);
     } else if (lp || cp) {
-      out.selectedPet = lp || cp;
-      out.petUpdatedAt = lp ? (Number(local.petUpdatedAt) || 0) : (Number(cloud.petUpdatedAt) || 0);
+      out.selectedPet = lp || cp;                  /* a real choice is never replaced by empty */
+      out.petUpdatedAt = lp ? lt : ct;
     } else { out.selectedPet = null; out.petUpdatedAt = 0; }
+    var ll = num(local.level), cl = num(cloud.level);
+    if (ll || cl) out.level = Math.max(ll, cl, 1);
+    out.updatedAt = Math.max(num(local.updatedAt), num(cloud.updatedAt), Date.now());
     return out;
   }
 
@@ -112,14 +152,28 @@
       state.stars += starsAdded;
       state.stories[id] = {
         done: prev.done + 1,
-        stars: Math.max(prev.stars, firstStars || 2)
+        stars: Math.max(prev.stars, firstStars || 2),
+        lastAt: Date.now()
       };
       save();
       return { isFirst: isFirst, coinsAdded: coinsAdded, starsAdded: starsAdded, done: state.stories[id].done };
     },
     setLevel: function (l) { state.level = l; save(); },
     mergeState: mergeState,
+    mergeProgress: mergeState,
+    /* Apply a merged cloud copy: persist locally WITHOUT bumping updatedAt again and
+       WITHOUT notifying change listeners (so it does not echo straight back as a local change). */
+    applyMerged: function (merged) {
+      if (!isObj(merged)) return state;
+      state = merged;
+      if (!validPet(state.selectedPet)) state.selectedPet = null;
+      state.stories = cleanStories(state.stories);
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      notify("cloud");
+      return state;
+    },
     applyCloud: function (cloud) { state = mergeState(state, cloud); save(); return state; },
+    onChange: function (fn) { if (typeof fn === "function") listeners.push(fn); },
     reload: function () { state = load(); return state; }
   };
 })();

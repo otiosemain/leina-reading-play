@@ -30,6 +30,85 @@
     return '<header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">📚</span><span>Reading Play</span></div>' + counters() + '</header>';
   }
 
+  /* ---------------- Sign-in / cloud save bar (Home only) ---------------- */
+  var Y = window.RPSync || null;
+  function syncBar() {
+    if (!Y) return "";
+    var st = Y.status(), inner;
+    if (st === "busy") {
+      inner = '<span class="sync-pill busy" role="status">☁️ Syncing...</span>';
+    } else if (Y.signedIn()) {
+      var lab = Y.label();
+      var txt = st === "offline" ? "☁️ Offline — saved here" : "☁️ Saved" + (lab ? " · " + esc(lab) : "");
+      inner = '<button class="sync-pill ' + (st === "offline" ? "offline" : "saved") + '" type="button" id="syncAccount" aria-haspopup="dialog">' + txt + '</button>';
+    } else if (st === "offline" && Y.remembered()) {
+      inner = '<button class="sync-pill offline" type="button" id="syncSignIn">☁️ Offline — saved here</button>' +
+        '<span class="sync-note">Tap to try syncing again</span>';
+    } else {
+      inner = '<button class="sync-pill signin" type="button" id="syncSignIn">☁️ Sign in to save</button>' +
+        '<span class="sync-note' + (st === "offline" ? " offline" : "") + '">' + (st === "offline" ? "☁️ Offline — saved here" : "Saved on this device") + '</span>';
+    }
+    return '<div class="syncbar" id="syncBar">' + inner + '</div>';
+  }
+  function refreshSyncBar() {
+    var bar = document.getElementById("syncBar");
+    if (!bar) return;
+    var tmp = document.createElement("div");
+    tmp.innerHTML = syncBar();
+    if (tmp.firstChild) { bar.parentNode.replaceChild(tmp.firstChild, bar); wireSyncBar(); }
+  }
+  function wireSyncBar() {
+    var b = document.getElementById("syncSignIn");
+    if (b) b.onclick = function () { A.chimeTap(); if (Y) Y.signIn(); };
+    var a = document.getElementById("syncAccount");
+    if (a) a.onclick = function () { A.chimeTap(); openAccount(); };
+  }
+  function fmtTime(t) {
+    if (!t) return "Not yet";
+    try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { return "Just now"; }
+  }
+  function accountStatusText() {
+    if (!Y) return "";
+    var st = Y.status();
+    if (st === "busy") return "☁️ Syncing...";
+    if (st === "offline") return "☁️ Offline — saved here";
+    return "☁️ Saved to the cloud";
+  }
+  function openAccount() {
+    if (!Y) return;
+    var lab = Y.label();
+    overlay.innerHTML = '<div class="modal account" role="dialog" aria-modal="true" aria-labelledby="acctTitle">' +
+      '<h2 id="acctTitle">☁️ Cloud save</h2>' +
+      (lab ? '<p class="acct-who">Signed in as ' + esc(lab) + '</p>' : "") +
+      '<p class="acct-status' + (Y.status() === "offline" ? " offline" : "") + '" id="acctStatus">' + accountStatusText() + '</p>' +
+      '<p class="acct-time">Last synced: <span id="acctTime">' + fmtTime(Y.lastSynced()) + '</span></p>' +
+      '<p class="acct-safe">Stars, coins and your buddy are always saved on this device too.</p>' +
+      '<div class="acct-actions">' +
+        '<button class="btn leaf" type="button" id="acctSync">🔄 Sync now</button>' +
+        '<button class="btn soft" type="button" id="acctClose">Done</button>' +
+      '</div>' +
+      '<div class="acct-signout"><button class="btn soft small-out" type="button" id="acctOut">Sign out</button>' +
+        '<span class="sync-note">Grown-ups: signing out keeps everything saved here.</span></div>' +
+      '</div>';
+    overlay.hidden = false;
+    document.getElementById("acctClose").onclick = closeOverlay;
+    document.getElementById("acctSync").onclick = function () {
+      var el = document.getElementById("acctStatus"); if (el) el.textContent = "☁️ Syncing...";
+      Promise.resolve(Y.syncNow()).then(function () {
+        var e2 = document.getElementById("acctStatus"); if (e2) e2.textContent = accountStatusText();
+        var t2 = document.getElementById("acctTime"); if (t2) t2.textContent = fmtTime(Y.lastSynced());
+      });
+    };
+    document.getElementById("acctOut").onclick = function () {
+      Promise.resolve(Y.signOut()).then(function () {
+        closeOverlay();
+        refreshSyncBar();
+        toast("Signed out. Your stars and coins are still saved here ⭐");
+      });
+    };
+    overlay.onclick = function (e) { if (e.target === overlay) closeOverlay(); };
+  }
+
   /* ---------------- Home ---------------- */
   function renderHome() {
     clearReaderTimer();
@@ -42,7 +121,7 @@
       return '<button class="lvl on" type="button" aria-pressed="true">' + l.name + '<small>' + l.sub + '</small></button>';
     }).join("");
     var storyMeta = doneStories >= STORIES.length ? (doneStories + " of " + STORIES.length + " ⭐") : (doneStories + " of " + STORIES.length + " stories");
-    app.innerHTML = topbar() +
+    app.innerHTML = topbar() + syncBar() +
       '<section class="stage" aria-label="Your buddy">' +
         '<div class="pet" id="stagePet">' + p.svg + '</div>' +
         '<div class="bubble"><strong>' + (chosen ? esc(p.hello) : "Hi! Let's play!") + '</strong>' +
@@ -70,6 +149,7 @@
     Array.prototype.forEach.call(app.querySelectorAll("[data-locked]"), function (b) {
       b.onclick = function () { toast("Level " + b.getAttribute("data-locked") + " is coming soon! ✨"); };
     });
+    wireSyncBar();
     if (!chosen && !sessionStorage.getItem("rp-welcomed")) { try { sessionStorage.setItem("rp-welcomed", "1"); } catch (e) {} openPets(true); }
   }
   function door(id, cls, icon, title, sub, meta, next) {
@@ -516,6 +596,25 @@
 
     document.getElementById("moreStories").onclick = renderStoryShelf;
     document.getElementById("storyHome").onclick = renderHome;
+  }
+
+  if (Y) {
+    Y.onUI(function () {
+      refreshSyncBar();
+      var el = document.getElementById("acctStatus");
+      if (el) { el.textContent = accountStatusText(); el.className = "acct-status" + (Y.status() === "offline" ? " offline" : ""); }
+      var t2 = document.getElementById("acctTime"); if (t2) t2.textContent = fmtTime(Y.lastSynced());
+    });
+    /* Cloud pull+merge changed local progress: refresh what is on screen right away. */
+    Y.onData(function () {
+      if (document.querySelector(".doors")) {
+        var overlayOpen = !overlay.hidden;
+        renderHome();
+        if (overlayOpen && document.getElementById("acctTitle")) openAccount();
+      } else {
+        refreshCounters();
+      }
+    });
   }
 
   window.RPApp = { home: renderHome, stories: renderStoryShelf, store: S };
