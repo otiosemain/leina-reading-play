@@ -4,13 +4,19 @@
   var STORIES = window.RP_STORIES || [], ART = window.RPStoryArt;
   var app = document.getElementById("app"), overlay = document.getElementById("overlay");
   var game = null; /* { mode, level, items, i, firstTry, solved, tried } */
+  var shopOpen = false, shopHint = "", boxBusy = false;
   var reader = null; /* { story, pageIdx, view: "page"|"recap"|"question"|"done", cueTimer, solved } */
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function levelWords(l) { return D.words.filter(function (w) { return w.level === l; }); }
   function petId() { return S.get().selectedPet; }
-  function pet() { return P.get(petId()) || P.get("kitty"); }
+  function pet() {
+    var p = P.get(petId()) || P.get("kitty"), st = S.get();
+    /* always draw the buddy with its equipped colour + accessory */
+    return { id: p.id, name: p.name, hello: p.hello, svg: P.render(p.id, st.equippedColor, st.equippedAccessory) };
+  }
+  function dressedSvg(id) { var st = S.get(); return P.render(id, st.equippedColor, st.equippedAccessory); }
 
   function clearReaderTimer() {
     if (reader && reader.cueTimer) { clearTimeout(reader.cueTimer); reader.cueTimer = null; }
@@ -112,7 +118,7 @@
   /* ---------------- Home ---------------- */
   function renderHome() {
     clearReaderTimer();
-    game = null; reader = null; A.stop();
+    game = null; reader = null; shopOpen = false; A.stop();
     var s = S.get(), p = pet(), chosen = !!petId();
     var doneStories = completedStoriesCount();
     var nextDoor = (s.rounds.listen || 0) <= (s.rounds.spell || 0) ? "listen" : (doneStories < STORIES.length ? "story" : "spell");
@@ -133,9 +139,9 @@
         door("listen", "d1", "👂", "Listen &amp; Pick", "Hear it, tap the word", "Level 1 · " + (s.rounds.listen || 0) + " rounds", nextDoor === "listen") +
         door("spell", "d2", "✏️", "Fill the Letter", "Find the missing letter", "Level 1 · " + (s.rounds.spell || 0) + " rounds", nextDoor === "spell") +
         door("story", "d3", "📖", "Storybook", "Silly picture books", storyMeta, nextDoor === "story") +
-        door("pets", "d4", "🎁", "Pet &amp; Blind Box", "Pick your buddy", chosen ? p.name : "Choose one!", false) +
+        door("pets", "d4", "🎁", "Pet &amp; Blind Box", "Dress up &amp; surprises", chosen ? p.name : "Choose one!", false) +
       '</main>';
-    document.getElementById("switchPet").onclick = function () { openPets(false); };
+    document.getElementById("switchPet").onclick = function () { A.chimeTap(); renderShop(); };
     document.getElementById("stagePet").onclick = function () { A.chimeTap(); A.say(p.hello); };
     Array.prototype.forEach.call(app.querySelectorAll(".door"), function (b) {
       b.onclick = function () {
@@ -143,7 +149,7 @@
         A.chimeTap();
         if (d === "listen" || d === "spell") { if (!petId()) { openPets(true, function () { startRound(d); }); } else startRound(d); }
         else if (d === "story") { if (!petId()) { openPets(true, function () { renderStoryShelf(); }); } else renderStoryShelf(); }
-        else if (d === "pets") openPets(false);
+        else if (d === "pets") renderShop();
       };
     });
     Array.prototype.forEach.call(app.querySelectorAll("[data-locked]"), function (b) {
@@ -164,21 +170,20 @@
   function openPets(welcome, after) {
     var cur = petId();
     overlay.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="petTitle">' +
-      '<h2 id="petTitle">' + (welcome && !cur ? "Pick your buddy! 💖" : "Pet &amp; Blind Box Shop 🐾") + '</h2>' +
+      '<h2 id="petTitle">Pick your buddy! 💖</h2>' +
       '<p>Tap a buddy. It stays yours, even after you close the app.</p>' +
-      '<div class="petgrid">' + P.list.map(function (id) {
+      '<div class="petgrid four">' + P.list.map(function (id) {
         var p = P.get(id);
-        return '<button class="petchoice' + (cur === id ? " sel" : "") + '" type="button" data-pet="' + id + '" aria-pressed="' + (cur === id) + '">' +
+        return '<button class="petchoice' + (cur === id ? " sel" : "") + '" type="button" ' + (id === "piggy" ? 'data-buddy="piggy"' : 'data-pet="' + id + '"') + ' data-pick="' + id + '" aria-pressed="' + (cur === id) + '">' +
           '<span class="art">' + p.svg + '</span><span>' + p.name + '</span><span class="tick">' + (cur === id ? "✓ My buddy" : "") + '</span></button>';
       }).join("") + '</div>' +
-      '<div class="shop-soon"><div class="icons" aria-hidden="true">🎀 👑 🎁</div>Colour Swaps, Accessories &amp; Mystery Blind Box coming soon!</div>' +
       (cur ? '<div class="nextrow"><button class="btn soft" type="button" id="closePets">Done</button></div>' : "") +
       '</div>';
     overlay.hidden = false;
     if (welcome && !cur) A.say("Pick your buddy!");
-    Array.prototype.forEach.call(overlay.querySelectorAll("[data-pet]"), function (b) {
+    Array.prototype.forEach.call(overlay.querySelectorAll("[data-pick]"), function (b) {
       b.onclick = function () {
-        var id = b.getAttribute("data-pet");
+        var id = b.getAttribute("data-pick");
         S.setPet(id);
         A.chimeOk();
         closeOverlay();
@@ -190,6 +195,205 @@
     var done = document.getElementById("closePets");
     if (done) done.onclick = closeOverlay;
     overlay.onclick = function (e) { if (e.target === overlay && petId()) closeOverlay(); };
+  }
+
+
+  /* ---------------- Phase 3: Pet & Blind Box Shop ---------------- */
+  function itemName(kind, id) { return kind === "color" ? P.colorName(id) : P.accessoryName(id); }
+  function reducedMotion() {
+    try { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
+  }
+  function previewSvg(kind, id) {
+    var st = S.get(), pid = petId() || "kitty";
+    if (kind === "color") return P.render(pid, id, st.equippedAccessory);
+    return P.render(pid, st.equippedColor, id);
+  }
+  function shopHintHtml() {
+    return '<div class="shop-hint' + (shopHint ? " show" : "") + '" id="shopHint" role="status">' + (shopHint ? esc(shopHint) : "") + '</div>';
+  }
+  function renderShop() {
+    clearReaderTimer();
+    game = null; reader = null; shopOpen = true; A.stop();
+    closeOverlay();
+    var st = S.get(), p = pet(), cur = petId();
+    var locked = S.lockedItems(), price = S.BOX_PRICE;
+    var owned = st.unlockedColors.length + st.unlockedAccessories.length;
+    var total = P.colors.length + P.accessories.length - 1;
+
+    var buddies = P.list.map(function (id) {
+      var b = P.get(id), sel = cur === id;
+      return '<button class="buddy-card' + (sel ? " sel" : "") + '" type="button" data-pet="' + id + '" aria-pressed="' + sel + '" aria-label="Pick ' + b.name + '">' +
+        '<span class="art">' + dressedSvg(id) + '</span><span class="nm">' + b.name + '</span>' +
+        '<span class="tick">' + (sel ? "✓ My buddy" : "Tap to pick") + '</span></button>';
+    }).join("");
+
+    var colors = P.colors.map(function (c) {
+      var has = st.unlockedColors.indexOf(c.id) !== -1, eq = st.equippedColor === c.id;
+      return '<button class="shop-item color-item' + (has ? "" : " locked") + (eq ? " eq" : "") + '" type="button" data-color="' + c.id + '" aria-pressed="' + eq + '" aria-label="' + esc(c.name) + (has ? "" : ", locked, " + S.ITEM_PRICE + " coins") + '">' +
+        '<span class="art">' + previewSvg("color", c.id) + '</span>' +
+        '<span class="nm">' + esc(c.name) + '</span>' +
+        '<span class="tag' + (eq ? " on" : "") + '">' + (eq ? "✓ Wearing" : has ? "Tap to wear" : "🔒 🪙 " + S.ITEM_PRICE) + '</span></button>';
+    }).join("");
+
+    var accs = P.accessories.map(function (a) {
+      var has = a.id === "none" || st.unlockedAccessories.indexOf(a.id) !== -1, eq = st.equippedAccessory === a.id;
+      return '<button class="shop-item acc-item' + (has ? "" : " locked") + (eq ? " eq" : "") + '" type="button" data-acc="' + a.id + '" aria-pressed="' + eq + '" aria-label="' + esc(a.name) + (has ? "" : ", locked, " + S.ITEM_PRICE + " coins") + '">' +
+        '<span class="art">' + (a.id === "none" ? '<span class="none-ico" aria-hidden="true">✖️</span>' : previewSvg("accessory", a.id)) + '</span>' +
+        '<span class="nm">' + esc(a.name) + '</span>' +
+        '<span class="tag' + (eq ? " on" : "") + '">' + (eq ? "✓ Wearing" : has ? (a.id === "none" ? "Take off" : "Tap to wear") : "🔒 🪙 " + S.ITEM_PRICE) + '</span></button>';
+    }).join("");
+
+    var boxSub = locked.length
+      ? "Open it to get a brand-new colour or dress-up surprise!"
+      : "You collected everything! Open for a Super Sparkle Surprise 🌟";
+
+    app.innerHTML =
+      '<div class="story-topbar shop-topbar">' +
+        '<button class="btn soft back" type="button" id="closePets" aria-label="Back to Home">🏠 Home</button>' +
+        '<strong class="story-title-bar">🎁 Pet Shop</strong>' +
+        counters() +
+      '</div>' +
+      '<section class="shop-stage" aria-label="Your buddy on stage">' +
+        '<div class="stage-spot" aria-hidden="true"></div>' +
+        '<div class="pet" id="shopPet">' + p.svg + '</div>' +
+        '<div class="stage-info"><strong>' + esc(p.name) + '</strong>' +
+          '<span>' + esc(P.colorName(st.equippedColor)) + ' · ' + (st.equippedAccessory === "none" ? "No accessory" : esc(P.accessoryName(st.equippedAccessory))) + '</span>' +
+          '<span class="collect">Collected ' + owned + ' of ' + total + ' ✨</span></div>' +
+      '</section>' +
+      shopHintHtml() +
+      '<section class="blindbox-card" aria-label="Mystery Blind Box">' +
+        '<div class="blindbox' + (boxBusy ? " shaking" : "") + '" id="blindBoxArt" aria-hidden="true"><span class="box-lid"></span><span class="box-body">?</span><span class="box-bow">🎀</span></div>' +
+        '<div class="blindbox-info"><h2>Mystery Blind Box</h2><p>' + boxSub + '</p>' +
+          '<button class="btn sun big box-btn" type="button" id="openBox">🎁 Open · 🪙 ' + (locked.length ? price : "Free") + '</button></div>' +
+      '</section>' +
+      '<section class="shop-section" aria-labelledby="buddyHead"><h2 id="buddyHead">🐾 Pick Buddy</h2><p class="shop-sub">All buddies are free. Switch anytime!</p>' +
+        '<div class="buddy-row">' + buddies + '</div></section>' +
+      '<section class="shop-section" aria-labelledby="colorHead"><h2 id="colorHead">🎨 Colours</h2><p class="shop-sub">Tap to wear. Locked ones cost 🪙 ' + S.ITEM_PRICE + ' or come from the Blind Box.</p>' +
+        '<div class="shop-grid">' + colors + '</div></section>' +
+      '<section class="shop-section" aria-labelledby="accHead"><h2 id="accHead">👑 Accessories</h2><p class="shop-sub">Dress up your buddy!</p>' +
+        '<div class="shop-grid">' + accs + '</div></section>' +
+      '<div class="nextrow"><button class="btn soft big" type="button" id="shopHome2">🏠 Home</button></div>';
+
+    document.getElementById("closePets").onclick = renderHome;
+    document.getElementById("shopHome2").onclick = renderHome;
+    document.getElementById("shopPet").onclick = function () { A.chimeTap(); A.say(p.hello); };
+
+    Array.prototype.forEach.call(app.querySelectorAll("[data-pet]"), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute("data-pet");
+        S.setPet(id); shopHint = "";
+        A.chimeOk(); A.say(P.get(id).hello);
+        renderShop();
+        toast(P.get(id).name + " is your buddy! 💖");
+      };
+    });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-color]"), function (b) {
+      b.onclick = function () { onShopItem("color", b.getAttribute("data-color")); };
+    });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-acc]"), function (b) {
+      b.onclick = function () { onShopItem("accessory", b.getAttribute("data-acc")); };
+    });
+    document.getElementById("openBox").onclick = onOpenBox;
+  }
+
+  function needCoinsHint(need) {
+    var games = Math.max(1, Math.ceil(need / 15));
+    return "Play " + games + " more game" + (games === 1 ? "" : "s") + " to earn " + need + " more coin" + (need === 1 ? "" : "s") + "! 🌟";
+  }
+  function showHint(msg) {
+    shopHint = msg;
+    var el = document.getElementById("shopHint");
+    if (el) { el.textContent = msg; el.className = "shop-hint show"; el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }); }
+    A.chimeTry();
+  }
+
+  function onShopItem(kind, id) {
+    if (boxBusy) return;
+    var st = S.get();
+    var owned = kind === "color" ? (st.unlockedColors.indexOf(id) !== -1) : (id === "none" || st.unlockedAccessories.indexOf(id) !== -1);
+    if (owned) {
+      if (kind === "color") S.equipColor(id); else S.equipAccessory(id);
+      shopHint = "";
+      A.chimeTap();
+      renderShop();
+      return;
+    }
+    var r = S.buyItem(kind, id);
+    if (r.ok) {
+      if (kind === "color") S.equipColor(id); else S.equipAccessory(id);
+      shopHint = "";
+      A.chimeWin();
+      renderShop();
+      toast("New " + (kind === "color" ? "colour" : "accessory") + ": " + itemName(kind, id) + "! 💖");
+    } else if (r.reason === "coins") {
+      showHint(needCoinsHint(r.need));
+    }
+  }
+
+  function confettiHtml() {
+    var cols = ["#ff6fa5", "#ffd166", "#8fd3ff", "#b79cff", "#8fe3c0", "#ffb98a"], out = "";
+    for (var i = 0; i < 18; i++) {
+      var left = 4 + Math.round(Math.random() * 92), delay = (Math.random() * 0.4).toFixed(2), c = cols[i % cols.length];
+      out += '<span class="confetti" style="left:' + left + '%;background:' + c + ';animation-delay:' + delay + 's"></span>';
+    }
+    return '<div class="confetti-wrap" aria-hidden="true">' + out + '</div>';
+  }
+
+  function onOpenBox() {
+    if (boxBusy) return;
+    var st = S.get(), locked = S.lockedItems();
+    if (locked.length && st.coins < S.BOX_PRICE) {
+      showHint(needCoinsHint(S.BOX_PRICE - st.coins));
+      return;
+    }
+    shopHint = "";
+    var hintEl = document.getElementById("shopHint"); if (hintEl) { hintEl.textContent = ""; hintEl.className = "shop-hint"; }
+    boxBusy = true;
+    var art = document.getElementById("blindBoxArt");
+    if (art) art.classList.add("shaking");
+    var btn = document.getElementById("openBox"); if (btn) btn.disabled = true;
+    A.chimeTap();
+    setTimeout(function () { A.chimeTap(); }, 350);
+    setTimeout(function () {
+      boxBusy = false;
+      if (!shopOpen) return;
+      var res = S.openBlindBox();
+      if (!res.ok) { renderShop(); if (res.reason === "coins") showHint(needCoinsHint(res.need)); return; }
+      A.chimeWin();
+      renderShop();
+      showReveal(res);
+    }, reducedMotion() ? 150 : 1200);
+  }
+
+  function showReveal(res) {
+    var body, actions;
+    if (res.allDone) {
+      body = '<div class="reveal-pet">' + pet().svg + '</div>' +
+        '<h2 id="revealTitle">✨ Super Sparkle Surprise!</h2>' +
+        '<p class="reveal-name">You collected everything! 🌟</p>' +
+        '<p class="reveal-bonus">+' + res.starsAdded + ' bonus stars ⭐ · no coins used</p>';
+      actions = '<button class="btn next" type="button" id="revealOk">Awesome!</button>';
+    } else {
+      var label = itemName(res.kind, res.id);
+      body = '<div class="reveal-pet" id="revealPet">' + previewSvg(res.kind, res.id) + '</div>' +
+        '<h2 id="revealTitle">🎉 You got a new ' + (res.kind === "color" ? "colour" : "accessory") + '!</h2>' +
+        '<p class="reveal-name">' + esc(label) + '</p>';
+      actions = '<button class="btn leaf big" type="button" id="wearNow">Wear it now!</button>' +
+        '<button class="btn next" type="button" id="revealOk">Awesome!</button>';
+    }
+    overlay.innerHTML = '<div class="modal reveal" role="dialog" aria-modal="true" aria-labelledby="revealTitle">' +
+      confettiHtml() + body + '<div class="reveal-actions">' + actions + '</div></div>';
+    overlay.hidden = false;
+    var wear = document.getElementById("wearNow");
+    if (wear) wear.onclick = function () {
+      if (res.kind === "color") S.equipColor(res.id); else S.equipAccessory(res.id);
+      A.chimeOk();
+      closeOverlay();
+      if (shopOpen) renderShop();
+      toast(itemName(res.kind, res.id) + " is on! 💖");
+    };
+    document.getElementById("revealOk").onclick = function () { A.chimeTap(); closeOverlay(); if (shopOpen) renderShop(); };
+    overlay.onclick = function (e) { if (e.target === overlay) { closeOverlay(); if (shopOpen) renderShop(); } };
   }
 
   var toastT = null;
@@ -611,12 +815,16 @@
         var overlayOpen = !overlay.hidden;
         renderHome();
         if (overlayOpen && document.getElementById("acctTitle")) openAccount();
+      } else if (shopOpen && document.querySelector(".shop-stage") && !boxBusy) {
+        var revealOpen = !overlay.hidden && !!document.getElementById("revealTitle");
+        renderShop();
+        if (revealOpen) overlay.hidden = false;
       } else {
         refreshCounters();
       }
     });
   }
 
-  window.RPApp = { home: renderHome, stories: renderStoryShelf, store: S };
+  window.RPApp = { home: renderHome, stories: renderStoryShelf, shop: renderShop, store: S };
   renderHome();
 })();
