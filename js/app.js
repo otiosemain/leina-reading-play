@@ -10,6 +10,12 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function levelWords(l) { return D.words.filter(function (w) { return w.level === l; }); }
+  function curLevel() { return S.getSelectedLevel ? S.getSelectedLevel() : 1; }
+  function levelInfo(l) { for (var i = 0; i < D.levels.length; i++) if (D.levels[i].id === l) return D.levels[i]; return D.levels[0]; }
+  /* Wrap each word so a single word can never break across lines (text-fit helper shrinks if needed). */
+  function words(text) {
+    return String(text).split(" ").map(function (w) { return w ? '<span class="nw">' + w + '</span>' : ""; }).join(" ");
+  }
   function petId() { return S.get().selectedPet; }
   function pet() {
     var p = P.get(petId()) || P.get("kitty"), st = S.get();
@@ -33,7 +39,7 @@
     return '<div class="counters"><span class="pill coin" aria-label="Coins">🪙 ' + s.coins + '</span><span class="pill" aria-label="Stars">⭐ ' + s.stars + '</span></div>';
   }
   function topbar() {
-    return '<header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">📚</span><span>Reading Play</span></div>' + counters() + '</header>';
+    return '<header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">📚</span><span class="nw">Reading Play</span></div>' + counters() + '</header>';
   }
 
   /* ---------------- Sign-in / cloud save bar (Home only) ---------------- */
@@ -122,11 +128,14 @@
     var s = S.get(), p = pet(), chosen = !!petId();
     var doneStories = completedStoriesCount();
     var nextDoor = (s.rounds.listen || 0) <= (s.rounds.spell || 0) ? "listen" : (doneStories < STORIES.length ? "story" : "spell");
+    var cur = curLevel();
     var lv = D.levels.map(function (l) {
-      if (!l.open) return '<button class="lvl locked" type="button" data-locked="' + l.id + '" aria-label="' + l.name + ' coming soon">🔒 ' + l.name + '<small>' + l.sub + '</small></button>';
-      return '<button class="lvl on" type="button" aria-pressed="true">' + l.name + '<small>' + l.sub + '</small></button>';
+      if (!l.open) return '<button class="lvl locked" type="button" data-locked="' + l.id + '" aria-label="' + l.name + ' coming soon"><span class="nw">🔒 ' + l.name + '</span><small>' + words(l.sub) + '</small></button>';
+      var on = l.id === cur;
+      return '<button class="lvl' + (on ? " on" : "") + '" type="button" data-level="' + l.id + '" aria-pressed="' + on + '"><span class="nw">' + (on ? "✓ " : "") + l.name + '</span><small>' + words(l.sub) + '</small></button>';
     }).join("");
     var storyMeta = doneStories >= STORIES.length ? (doneStories + " of " + STORIES.length + " ⭐") : (doneStories + " of " + STORIES.length + " stories");
+    var lvTag = "Level " + cur + " · ";
     app.innerHTML = topbar() + syncBar() +
       '<section class="stage" aria-label="Your buddy">' +
         '<div class="pet" id="stagePet">' + p.svg + '</div>' +
@@ -135,9 +144,10 @@
         '<button class="btn coral switch" type="button" id="switchPet">' + (chosen ? "Switch Pet 🐾" : "Pick your buddy! 🐾") + '</button></div>' +
       '</section>' +
       '<div class="levels" role="group" aria-label="Levels">' + lv + '</div>' +
+      '<p class="level-note" id="levelNote">Level ' + cur + ' · ' + esc(levelInfo(cur).sub) + ' · Tap a level to choose</p>' +
       '<main class="doors" aria-label="Choose a game">' +
-        door("listen", "d1", "👂", "Listen &amp; Pick", "Hear it, tap the word", "Level 1 · " + (s.rounds.listen || 0) + " rounds", nextDoor === "listen") +
-        door("spell", "d2", "✏️", "Fill the Letter", "Find the missing letter", "Level 1 · " + (s.rounds.spell || 0) + " rounds", nextDoor === "spell") +
+        door("listen", "d1", "👂", "Listen &amp; Pick", "Hear it, tap the word", lvTag + (s.rounds.listen || 0) + " rounds", nextDoor === "listen") +
+        door("spell", "d2", "✏️", "Fill the Letter", (cur === 2 ? "Find the missing sound" : "Find the missing letter"), lvTag + (s.rounds.spell || 0) + " rounds", nextDoor === "spell") +
         door("story", "d3", "📖", "Storybook", "Silly picture books", storyMeta, nextDoor === "story") +
         door("pets", "d4", "🎁", "Pet &amp; Blind Box", "Dress up &amp; surprises", chosen ? p.name : "Choose one!", false) +
       '</main>';
@@ -155,14 +165,23 @@
     Array.prototype.forEach.call(app.querySelectorAll("[data-locked]"), function (b) {
       b.onclick = function () { toast("Level " + b.getAttribute("data-locked") + " is coming soon! ✨"); };
     });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-level]"), function (b) {
+      b.onclick = function () {
+        var l = Number(b.getAttribute("data-level"));
+        A.chimeTap();
+        S.setSelectedLevel(l);
+        renderHome();
+        if (l === 2) toast("Level 2 · Digraphs! sh, ch, th, ng, ck ✨");
+      };
+    });
     wireSyncBar();
     if (!chosen && !sessionStorage.getItem("rp-welcomed")) { try { sessionStorage.setItem("rp-welcomed", "1"); } catch (e) {} openPets(true); }
   }
   function door(id, cls, icon, title, sub, meta, next) {
     return '<button class="door ' + cls + '" type="button" data-door="' + id + '">' +
-      (next ? '<span class="nextup">▶ Next up</span>' : "") +
-      '<span class="icon" aria-hidden="true">' + icon + '</span><span class="title">' + title + '</span>' +
-      '<span class="sub">' + sub + '</span><span class="meta">' + meta + '</span></button>';
+      (next ? '<span class="nextup"><span class="nw">▶ Next up</span></span>' : "") +
+      '<span class="icon" aria-hidden="true">' + icon + '</span><span class="title">' + words(title) + '</span>' +
+      '<span class="sub">' + words(sub) + '</span><span class="meta">' + words(meta) + '</span></button>';
   }
 
   /* ---------------- Overlays ---------------- */
@@ -223,7 +242,7 @@
     var buddies = P.list.map(function (id) {
       var b = P.get(id), sel = cur === id;
       return '<button class="buddy-card' + (sel ? " sel" : "") + '" type="button" data-pet="' + id + '" aria-pressed="' + sel + '" aria-label="Pick ' + b.name + '">' +
-        '<span class="art">' + dressedSvg(id) + '</span><span class="nm">' + b.name + '</span>' +
+        '<span class="art">' + dressedSvg(id) + '</span><span class="nm">' + words(esc(b.name)) + '</span>' +
         '<span class="tick">' + (sel ? "✓ My buddy" : "Tap to pick") + '</span></button>';
     }).join("");
 
@@ -231,7 +250,7 @@
       var has = st.unlockedColors.indexOf(c.id) !== -1, eq = st.equippedColor === c.id;
       return '<button class="shop-item color-item' + (has ? "" : " locked") + (eq ? " eq" : "") + '" type="button" data-color="' + c.id + '" aria-pressed="' + eq + '" aria-label="' + esc(c.name) + (has ? "" : ", locked, " + S.ITEM_PRICE + " coins") + '">' +
         '<span class="art">' + previewSvg("color", c.id) + '</span>' +
-        '<span class="nm">' + esc(c.name) + '</span>' +
+        '<span class="nm">' + words(esc(c.name)) + '</span>' +
         '<span class="tag' + (eq ? " on" : "") + '">' + (eq ? "✓ Wearing" : has ? "Tap to wear" : "🔒 🪙 " + S.ITEM_PRICE) + '</span></button>';
     }).join("");
 
@@ -239,12 +258,12 @@
       var has = a.id === "none" || st.unlockedAccessories.indexOf(a.id) !== -1, eq = st.equippedAccessory === a.id;
       return '<button class="shop-item acc-item' + (has ? "" : " locked") + (eq ? " eq" : "") + '" type="button" data-acc="' + a.id + '" aria-pressed="' + eq + '" aria-label="' + esc(a.name) + (has ? "" : ", locked, " + S.ITEM_PRICE + " coins") + '">' +
         '<span class="art">' + (a.id === "none" ? '<span class="none-ico" aria-hidden="true">✖️</span>' : previewSvg("accessory", a.id)) + '</span>' +
-        '<span class="nm">' + esc(a.name) + '</span>' +
+        '<span class="nm">' + words(esc(a.name)) + '</span>' +
         '<span class="tag' + (eq ? " on" : "") + '">' + (eq ? "✓ Wearing" : has ? (a.id === "none" ? "Take off" : "Tap to wear") : "🔒 🪙 " + S.ITEM_PRICE) + '</span></button>';
     }).join("");
 
     var boxSub = locked.length
-      ? "Open it to get a brand-new colour or dress-up surprise!"
+      ? "Open it to get a new colour or dress-up surprise!"
       : "You collected everything! Open for a Super Sparkle Surprise 🌟";
 
     app.innerHTML =
@@ -403,26 +422,56 @@
     clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 1800);
   }
 
-  /* ---------------- Rounds (Step 1) ---------------- */
+  /* ---------------- Rounds (Level 1 + Level 2) ---------------- */
   function startRound(mode) {
     clearReaderTimer(); reader = null;
-    var items = shuffle(levelWords(1)).slice(0, D.roundSize);
-    game = { mode: mode, level: 1, items: items, i: 0, firstTry: 0, solved: false };
+    var lvl = curLevel();
+    var pool = levelWords(lvl);
+    var items;
+    if (lvl === 2 && mode === "spell") {
+      /* Level 2 spelling: mostly digraph chunks, with a couple of everyday words mixed in */
+      var chunks = shuffle(pool.filter(function (w) { return !!w.chunk; })).slice(0, D.roundSize - 2);
+      var every = shuffle(pool.filter(function (w) { return !w.chunk; })).slice(0, 2);
+      items = shuffle(chunks.concat(every));
+    } else {
+      items = shuffle(pool).slice(0, D.roundSize);
+    }
+    game = { mode: mode, level: lvl, items: items, i: 0, firstTry: 0, solved: false };
     renderGame();
   }
+
+  /* Cute stepping stones: done = star stone, now = glowing heart stone */
   function stepsHtml() {
-    var dots = game.items.map(function (_, k) {
-      return '<span class="dot' + (k < game.i ? " done" : k === game.i ? " now" : "") + '"></span>';
+    var stones = game.items.map(function (_, k) {
+      var cls = k < game.i ? " done" : k === game.i ? " now" : "";
+      var face = k < game.i ? "⭐" : k === game.i ? "💗" : "";
+      return '<span class="dot stone' + cls + '"><span class="stone-face" aria-hidden="true">' + face + '</span></span>';
     }).join("");
-    return '<div class="steps"><div class="dots" aria-hidden="true">' + dots + '</div><span class="stepnum">' + (game.i + 1) + " of " + game.items.length + '</span></div>';
+    return '<div class="steps"><div class="dots stones" aria-hidden="true">' + stones + '</div><span class="stepnum">' + (game.i + 1) + " of " + game.items.length + '</span></div>';
   }
   function gamebar(title) {
     return '<div class="gamebar"><button class="btn soft home" type="button" id="goHome" aria-label="Home">🏠</button>' +
-      '<strong style="font-size:var(--text-lg)">' + title + '</strong>' + stepsHtml() + '</div>';
+      '<strong class="game-title"><span class="nw">' + title + '</span><small class="game-level">Level ' + game.level + '</small></strong>' + stepsHtml() + '</div>' +
+      '<div class="game-coins">' + counters() + '</div>';
   }
   function listenRow() {
-    return '<div class="listen-row"><button class="btn" type="button" id="replay">🔊 Listen</button>' +
-      '<button class="btn sun" type="button" id="slow">🐢 Slow</button></div>';
+    return '<div class="listen-row"><button class="btn" type="button" id="replay"><span class="nw">🔊 Listen</span></button>' +
+      '<button class="btn sun" type="button" id="slow"><span class="nw">🐢 Slow</span></button></div>';
+  }
+  /* Buddy mascot inside the game: reacts to correct / try again */
+  function mascotHtml(msg) {
+    var p = pet();
+    return '<div class="mascot-row"><div class="mascot" id="mascot" data-mood="idle">' +
+        '<span class="mascot-art">' + p.svg + '</span>' +
+        '<span class="mascot-hearts" aria-hidden="true">💖</span><span class="mascot-spark" aria-hidden="true">✨</span>' +
+      '</div>' +
+      '<p class="mascot-bubble" id="mascotMsg">' + msg + '</p></div>';
+  }
+  function mascotMood(mood, msg) {
+    var m = document.getElementById("mascot");
+    if (m) { m.setAttribute("data-mood", mood); m.className = "mascot mood-" + mood; void m.offsetWidth; m.classList.add("react"); }
+    var b = document.getElementById("mascotMsg");
+    if (b && msg) b.innerHTML = msg;
   }
   function wireCommon(w) {
     document.getElementById("goHome").onclick = function () { renderHome(); };
@@ -430,8 +479,11 @@
     document.getElementById("slow").onclick = function () { A.playWord(w, true); };
   }
   function optionsFor(w) {
-    var pool = levelWords(1).filter(function (x) { return x.id !== w.id; });
-    return shuffle([w].concat(shuffle(pool).slice(0, 3)));
+    var pool = levelWords(game.level).filter(function (x) { return x.word !== w.word; });
+    /* unique words only */
+    var seen = {}, uniq = [];
+    shuffle(pool).forEach(function (x) { if (!seen[x.word]) { seen[x.word] = 1; uniq.push(x); } });
+    return shuffle([w].concat(uniq.slice(0, 3)));
   }
 
   function renderGame() {
@@ -446,33 +498,90 @@
   function renderListen(w) {
     var opts = optionsFor(w);
     app.innerHTML = gamebar("Listen &amp; Pick") +
-      '<section class="card"><p class="prompt">Listen, then tap the word!</p>' + listenRow() +
-      '<div class="options" id="opts">' + opts.map(function (o) {
-        return '<button class="opt" type="button" data-id="' + o.id + '">' + esc(o.word) + '</button>';
+      '<section class="card play-card">' + mascotHtml("Listen, then tap the word!") + listenRow() +
+      '<div class="options pics" id="opts">' + opts.map(function (o) {
+        return '<button class="opt pic-opt" type="button" data-id="' + o.id + '" data-word="' + esc(o.word) + '">' +
+          '<span class="opt-pic" aria-hidden="true">' + o.emoji + '</span><span class="opt-word nw">' + esc(o.word) + '</span>' +
+          '<span class="burst" aria-hidden="true"></span></button>';
       }).join("") + '</div>' +
       '<div class="feedback" id="fb"></div><div class="nextrow" id="nextrow"></div></section>';
     Array.prototype.forEach.call(app.querySelectorAll("#opts .opt"), function (b) {
-      b.onclick = function () { answer(b, b.getAttribute("data-id") === w.id, w); };
+      b.onclick = function () { answer(b, b.getAttribute("data-word") === w.word, w); };
     });
   }
 
-  function renderSpell(w) {
+  function spellPlan(w) {
+    /* returns { tiles: [{text, blank}], answer, choices, chunk:boolean } */
+    if (w.chunk) {
+      var before = w.word.slice(0, w.at).split("");
+      var after = w.word.slice(w.at + w.chunk.length).split("");
+      var tiles = before.map(function (c) { return { text: c, blank: false }; })
+        .concat([{ text: w.chunk, blank: true }])
+        .concat(after.map(function (c) { return { text: c, blank: false }; }));
+      var others = shuffle(D.digraphs.filter(function (d) { return d !== w.chunk; })).slice(0, 3);
+      return { tiles: tiles, answer: w.chunk, choices: [w.chunk].concat(others), chunk: true };
+    }
     var letters = w.word.split("");
-    var tiles = letters.map(function (ch, k) {
-      return k === w.blank ? '<span class="lt blank" id="blank" aria-label="missing letter">?</span>' : '<span class="lt">' + esc(ch) + '</span>';
+    return {
+      tiles: letters.map(function (c, k) { return { text: c, blank: k === w.blank }; }),
+      answer: letters[w.blank], choices: w.choices.slice(), chunk: false
+    };
+  }
+
+  function renderSpell(w) {
+    var plan = spellPlan(w);
+    game.plan = plan;
+    var tiles = plan.tiles.map(function (t) {
+      if (t.blank) return '<span class="lt blank' + (plan.chunk ? " chunk" : "") + '" id="blank" aria-label="' + (plan.chunk ? "missing sound" : "missing letter") + '">?</span>';
+      return '<span class="lt">' + esc(t.text) + '</span>';
     }).join("");
-    var choices = shuffle(w.choices);
-    app.innerHTML = gamebar("Fill the Letter") +
-      '<section class="card"><p class="prompt">Which letter is missing?</p>' +
+    var choices = shuffle(plan.choices);
+    var title = plan.chunk ? "Fill the Sound" : "Fill the Letter";
+    app.innerHTML = gamebar(title) +
+      '<section class="card play-card">' + mascotHtml(plan.chunk ? "Which sound is missing?" : "Which letter is missing?") +
       '<div class="pic" aria-hidden="true">' + w.emoji + '</div>' + listenRow() +
-      '<div class="spell" aria-label="Word with a missing letter">' + tiles + '</div>' +
-      '<div class="options letters" id="opts">' + choices.map(function (c) {
-        return '<button class="opt" type="button" data-ch="' + esc(c) + '">' + esc(c) + '</button>';
+      '<div class="spell" aria-label="Word with a missing ' + (plan.chunk ? "sound" : "letter") + '">' + tiles + '</div>' +
+      '<div class="options letters' + (plan.chunk ? " chunks" : "") + '" id="opts">' + choices.map(function (c) {
+        return '<button class="opt' + (plan.chunk ? " chunk-opt" : "") + '" type="button" data-ch="' + esc(c) + '"><span class="nw">' + esc(c) + '</span><span class="burst" aria-hidden="true"></span></button>';
       }).join("") + '</div>' +
       '<div class="feedback" id="fb"></div><div class="nextrow" id="nextrow"></div></section>';
     Array.prototype.forEach.call(app.querySelectorAll("#opts .opt"), function (b) {
-      b.onclick = function () { answer(b, b.getAttribute("data-ch") === letters[w.blank], w); };
+      b.onclick = function () { answer(b, b.getAttribute("data-ch") === plan.answer, w); };
     });
+  }
+
+  /* Sparkle / confetti burst from the tapped card */
+  function burstFrom(btn) {
+    if (reducedMotion()) return;
+    var b = document.getElementById("burstLayer");
+    if (!b) { b = document.createElement("div"); b.id = "burstLayer"; b.className = "burst"; b.setAttribute("aria-hidden", "true"); document.body.appendChild(b); }
+    var br = btn.getBoundingClientRect();
+    b.style.left = (br.left + br.width / 2) + "px";
+    b.style.top = (br.top + br.height / 2) + "px";
+    var bits = ["⭐", "✨", "💖", "🌟", "💫", "🩷"], html = "";
+    for (var i = 0; i < 8; i++) {
+      var ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.4, dist = 46 + Math.random() * 26;
+      html += '<span class="bit" style="--dx:' + Math.round(Math.cos(ang) * dist) + 'px;--dy:' + Math.round(Math.sin(ang) * dist) + 'px;animation-delay:' + (Math.random() * 0.08).toFixed(2) + 's">' + bits[i % bits.length] + '</span>';
+    }
+    b.innerHTML = html;
+    b.classList.remove("go"); void b.offsetWidth; b.classList.add("go");
+  }
+  /* Coin flies from the card to the coin counter */
+  function flyCoin(btn) {
+    if (reducedMotion()) return;
+    var target = app.querySelector(".game-coins .pill.coin") || app.querySelector(".pill.coin");
+    if (!target) return;
+    var a = btn.getBoundingClientRect(), t = target.getBoundingClientRect();
+    var el = document.createElement("span");
+    el.className = "fly-coin"; el.textContent = "🪙"; el.setAttribute("aria-hidden", "true");
+    el.style.left = (a.left + a.width / 2 - 18) + "px";
+    el.style.top = (a.top + a.height / 2 - 18) + "px";
+    el.style.setProperty("--fx", Math.round(t.left + t.width / 2 - (a.left + a.width / 2)) + "px");
+    el.style.setProperty("--fy", Math.round(t.top + t.height / 2 - (a.top + a.height / 2)) + "px");
+    document.body.appendChild(el);
+    target.classList.remove("bump"); void target.offsetWidth;
+    setTimeout(function () { target.classList.add("bump"); }, 650);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
   }
 
   function answer(btn, correct, w) {
@@ -482,6 +591,7 @@
       game.tried = true;
       btn.classList.remove("try"); void btn.offsetWidth; btn.classList.add("try");
       fb.className = "feedback try"; fb.textContent = "Try again! 💪";
+      mascotMood("try", "Almost! Try again! 💪");
       A.chimeTry();
       setTimeout(function () { if (game && !game.solved) A.playWord(w, false); }, 700);
       return; /* zero penalty: nothing is taken away */
@@ -491,23 +601,28 @@
     Array.prototype.forEach.call(app.querySelectorAll("#opts .opt"), function (b) { b.disabled = true; });
     if (game.mode === "spell") {
       var blank = document.getElementById("blank");
-      blank.textContent = btn.getAttribute("data-ch"); blank.className = "lt filled";
+      blank.textContent = btn.getAttribute("data-ch");
+      blank.className = "lt filled" + (game.plan && game.plan.chunk ? " chunk" : "");
       Array.prototype.forEach.call(app.querySelectorAll(".spell .lt"), function (t) { t.classList.add("filled"); });
     }
     if (!game.tried) game.firstTry++;
     S.addCoins(5); S.master(w.id);
     A.chimeOk();
+    burstFrom(btn);
     setTimeout(function () { A.playWord(w, false); }, 450);
     var cheer = D.cheer[Math.floor(Math.random() * D.cheer.length)];
+    mascotMood("happy", "🎉 " + cheer);
     fb.className = "feedback good";
     fb.innerHTML = '<span class="cheer-pet">' + pet().svg + '</span><span>🎉 ' + cheer + ' +5 🪙</span>';
     var last = game.i === game.items.length - 1;
     document.getElementById("nextrow").innerHTML = '<button class="btn next" type="button" id="nextBtn">' + (last ? "Finish ⭐" : "Next ➜") + '</button>';
     document.getElementById("nextBtn").onclick = function () { game.i++; renderGame(); };
     refreshCounters();
+    flyCoin(btn);
+    fitText();
   }
   function refreshCounters() {
-    var c = app.querySelector(".counters"); if (c) c.outerHTML = counters();
+    Array.prototype.forEach.call(app.querySelectorAll(".counters"), function (c) { c.outerHTML = counters(); });
   }
 
   function renderResult() {
@@ -515,11 +630,14 @@
     var stars = game.firstTry >= 5 ? 3 : game.firstTry >= 3 ? 2 : 1;
     S.addStars(stars);
     A.chimeWin();
-    var mode = game.mode;
-    app.innerHTML = topbar() + '<section class="card result"><div class="pet">' + pet().svg + '</div>' +
-      '<h2>Round complete! 🎉</h2>' +
+    var mode = game.mode, lvl = game.level;
+    app.innerHTML = topbar() + '<section class="card result party" aria-label="Round complete">' + confettiHtml() +
+      '<div class="party-stars" aria-hidden="true">' + "⭐".repeat(stars) + '</div>' +
+      '<div class="pet dance" data-mood="cheer">' + pet().svg + '</div>' +
+      '<h2>You did it! 🎉</h2>' +
+      '<p class="round-done">Round complete! · Level ' + lvl + '</p>' +
       '<div class="stars-earned">' + "⭐".repeat(stars) + " +" + stars + (stars === 1 ? " star" : " stars") + '</div>' +
-      '<p>You read ' + game.items.length + ' words! Total coins: 🪙 ' + S.get().coins + '</p>' +
+      '<p>You read ' + game.items.length + ' words! Total coins: <span class="nw">🪙 ' + S.get().coins + '</span></p>' +
       '<div class="row"><button class="btn next" type="button" id="again">Play Again ➜</button>' +
       '<button class="btn soft big" type="button" id="home2">🏠 Home</button></div></section>';
     game = null;
@@ -530,7 +648,7 @@
   /* ---------------- Phase 2: Storybook ---------------- */
   function sentenceButtonsHtml(sentence) {
     return sentence.split(" ").map(function (tok, idx) {
-      return '<button class="word-tap" type="button" data-word="' + esc(tok) + '" data-widx="' + idx + '">' + esc(tok) + '</button>';
+      return '<button class="word-tap" type="button" data-word="' + esc(tok) + '" data-widx="' + idx + '"><span class="nw">' + esc(tok) + '</span></button>';
     }).join("");
   }
 
@@ -548,16 +666,22 @@
   function renderStoryShelf() {
     clearReaderTimer();
     game = null; reader = null; A.stop();
-    var cards = STORIES.map(function (st) {
+    var cur = curLevel();
+    var ordered = STORIES.slice().sort(function (a, b) {
+      var al = (a.level || 1) === cur ? 0 : 1, bl = (b.level || 1) === cur ? 0 : 1;
+      return al - bl;
+    });
+    var cards = ordered.map(function (st) {
       var prog = S.getStory(st.id);
       var badge = prog.done > 0
         ? '<span class="book-badge" aria-label="Earned stars">⭐ ' + prog.stars + '</span>'
         : '<span class="book-badge new">New!</span>';
-      return '<article class="book-card" data-story-card="' + st.id + '">' +
+      var lvlBadge = '<span class="book-badge lvl-badge lv' + (st.level || 1) + '">Level ' + (st.level || 1) + '</span>';
+      return '<article class="book-card" data-story-card="' + st.id + '" data-level="' + (st.level || 1) + '">' +
         '<button class="book-cover-btn" type="button" data-open-story="' + st.id + '" aria-label="Read ' + esc(st.title) + '">' +
           ART.get(st.coverArt, st.fallbackEmoji, st.title) +
         '</button>' +
-        '<div class="book-head"><h2 class="book-title">' + esc(st.title) + '</h2>' + badge + '</div>' +
+        '<div class="book-head"><h2 class="book-title">' + words(esc(st.title)) + '</h2><span class="book-badges">' + lvlBadge + badge + '</span></div>' +
         '<div class="book-actions">' +
           '<button class="btn soft" type="button" data-hear-title="' + st.id + '" aria-label="Hear title ' + esc(st.title) + '">🔊 Hear</button>' +
           '<button class="btn" type="button" data-open-story="' + st.id + '">Read ▶</button>' +
@@ -571,7 +695,7 @@
         '<strong class="story-title-bar">📖 Storybook</strong>' +
         counters() +
       '</div>' +
-      '<div class="shelf-intro"><h1>Pick a silly story!</h1><p>Level 1 mini-books · Tap a book to read</p></div>' +
+      '<div class="shelf-intro"><h1>Pick a silly story!</h1><p>Level 1 &amp; 2 · Tap a book to read!</p></div>' +
       '<section class="shelf" aria-label="Storybook shelf">' + cards + '</section>';
 
     document.getElementById("shelfHome").onclick = renderHome;
@@ -735,7 +859,7 @@
         '<div class="q-grid" id="qGrid">' + opts.map(function (o) {
           return '<button class="q-opt" type="button" data-qopt="' + o.id + '" data-correct="' + (o.correct ? "1" : "0") + '">' +
             '<span class="q-opt-art">' + ART.get(o.art, o.emoji, o.label) + '</span>' +
-            '<span class="q-opt-label">' + esc(o.label) + '</span>' +
+            '<span class="q-opt-label nw">' + esc(o.label) + '</span>' +
           '</button>';
         }).join("") + '</div>' +
         '<div class="feedback" id="qFb"></div>' +
@@ -791,7 +915,7 @@
         '<div class="pet">' + pet().svg + '</div>' +
         '<h2>Story complete! 🎉</h2>' +
         '<div class="stars-earned">' + rewardLine + '</div>' +
-        '<p>You finished "' + esc(st.title) + '"! Total coins: 🪙 ' + S.get().coins + '</p>' +
+        '<p>You finished "' + esc(st.title) + '"! Total coins: <span class="nw">🪙 ' + S.get().coins + '</span></p>' +
         '<div class="row">' +
           '<button class="btn next" type="button" id="moreStories">More Stories 📚</button>' +
           '<button class="btn soft big" type="button" id="storyHome">🏠 Home</button>' +
@@ -824,6 +948,48 @@
       }
     });
   }
+
+
+  /* ---------------- Text fit: a single word never breaks or overflows ---------------- */
+  function fitText() {
+    var els = document.querySelectorAll(".nw, .opt-word, .lt, .stepnum, .pill, .sync-pill, .sync-note, .lvl, .book-badge, .read-cue, .nextup, .door .title, .shop-item .nm, .buddy-card .nm, .blindbox-info h2");
+    Array.prototype.forEach.call(els, function (el) {
+      if (!el.offsetParent && el.tagName !== "BODY") return;
+      el.style.fontSize = "";
+      var floor = el.classList.contains("opt-word") ? 18 : 14;
+      var size = parseFloat(getComputedStyle(el).fontSize);
+      var guard = 0;
+      while (el.scrollWidth > el.clientWidth + 1 && size - 1 >= floor && guard < 30) {
+        size -= 1; guard++;
+        el.style.fontSize = size + "px";
+      }
+      /* also shrink when the box itself grew past its parent (nowrap text in a grid/flex cell) */
+      var par = el.parentNode;
+      if (par && par.clientWidth && el.getBoundingClientRect().width > par.clientWidth + 1) {
+        guard = 0;
+        while (el.getBoundingClientRect().width > par.clientWidth && size - 1 >= floor && guard < 30) {
+          size -= 1; guard++;
+          el.style.fontSize = size + "px";
+        }
+      }
+      /* inline spans have no client width; measure against parent content box */
+      if (el.scrollWidth > el.clientWidth + 1 && el.parentNode) {
+        var pw = el.parentNode.clientWidth - 8;
+        guard = 0;
+        while (el.getBoundingClientRect().width > pw && size - 1 >= floor && guard < 30) {
+          size -= 1; guard++;
+          el.style.fontSize = size + "px";
+        }
+      }
+    });
+  }
+  var fitTimer = null;
+  function scheduleFit() { clearTimeout(fitTimer); fitTimer = setTimeout(fitText, 0); }
+  if (window.MutationObserver) {
+    new MutationObserver(scheduleFit).observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener("resize", scheduleFit);
+  window.addEventListener("orientationchange", scheduleFit);
 
   window.RPApp = { home: renderHome, stories: renderStoryShelf, shop: renderShop, store: S };
   renderHome();

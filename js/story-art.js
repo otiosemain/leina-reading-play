@@ -228,6 +228,108 @@
       '<path d="M12 18 Q36 8 58 20"/></g>';
   }
 
+
+  /* ---------- Level 2 props ---------- */
+  function seaBg() {
+    return '<rect width="400" height="300" fill="#bfe8ff"/>' +
+      '<circle cx="340" cy="50" r="26" fill="#ffd166"/><circle cx="340" cy="50" r="34" fill="#ffd166" opacity=".28"/>' +
+      '<g fill="#ffffff" opacity=".9"><ellipse cx="80" cy="50" rx="28" ry="13"/><ellipse cx="102" cy="44" rx="20" ry="15"/></g>' +
+      '<rect y="190" width="400" height="110" fill="#4fb8ee"/>' +
+      '<g stroke="#bff0ff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"><path d="M20 222 q15 -8 30 0 t30 0"/><path d="M300 250 q15 -8 30 0 t30 0"/><path d="M150 272 q15 -8 30 0 t30 0"/></g>';
+  }
+  function shellArt(x, y, s, rot) {
+    return '<g transform="translate(' + x + ' ' + y + ') rotate(' + (rot || 0) + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-40 18 C-44 -30 44 -30 40 18 Z" fill="#ffc1d9" stroke="#d9558c" stroke-width="3" stroke-linejoin="round"/>' +
+      '<g stroke="#e8749f" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M0 16 L0 -24"/><path d="M-12 16 L-20 -20"/><path d="M12 16 L20 -20"/><path d="M-24 16 L-34 -10"/><path d="M24 16 L34 -10"/></g>' +
+      '<path d="M-44 18 L44 18 L36 28 L-36 28 Z" fill="#ff9fc4" stroke="#d9558c" stroke-width="3" stroke-linejoin="round"/>' +
+      '<circle cx="-10" cy="-6" r="3" fill="#2b2d42"/><circle cx="10" cy="-6" r="3" fill="#2b2d42"/>' +
+      '<path d="M-5 2 Q0 7 5 2" stroke="#2b2d42" stroke-width="2" fill="none" stroke-linecap="round"/></g>';
+  }
+  function shipArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-70 0 L70 0 L50 34 L-50 34 Z" fill="#e64850" stroke="#8f2329" stroke-width="3" stroke-linejoin="round"/>' +
+      '<rect x="-4" y="-78" width="7" height="78" rx="3" fill="#9b6a43"/>' +
+      '<path d="M6 -74 L58 -14 L6 -14 Z" fill="#ffffff" stroke="#c9d1da" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="M-8 -66 L-50 -14 L-8 -14 Z" fill="#ffd6ea" stroke="#e8749f" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="M3 -80 L26 -73 L3 -66 Z" fill="#ffd166" stroke="#c98a00" stroke-width="1.5"/>' +
+      '<circle cx="-30" cy="16" r="6" fill="#fff" stroke="#8f2329" stroke-width="2"/><circle cx="0" cy="16" r="6" fill="#fff" stroke="#8f2329" stroke-width="2"/><circle cx="30" cy="16" r="6" fill="#fff" stroke="#8f2329" stroke-width="2"/></g>';
+  }
+  function shopArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<rect x="-70" y="-30" width="140" height="90" rx="6" fill="#fff4dc" stroke="#c98a4b" stroke-width="3"/>' +
+      '<path d="M-78 -30 L78 -30 L70 -62 L-70 -62 Z" fill="#ff8fbd" stroke="#c9356c" stroke-width="3" stroke-linejoin="round"/>' +
+      '<g fill="#ffffff" opacity=".85"><path d="M-52 -62 L-46 -30 L-28 -30 L-30 -62 Z"/><path d="M-8 -62 L-8 -30 L10 -30 L12 -62 Z"/><path d="M34 -62 L30 -30 L48 -30 L54 -62 Z"/></g>' +
+      '<rect x="-22" y="8" width="44" height="52" rx="5" fill="#8fd3ff" stroke="#1f6fbf" stroke-width="3"/>' +
+      '<circle cx="12" cy="36" r="3" fill="#1f6fbf"/>' +
+      '<rect x="-60" y="4" width="30" height="26" rx="4" fill="#dff3ff" stroke="#1f6fbf" stroke-width="2.5"/>' +
+      '<rect x="30" y="4" width="30" height="26" rx="4" fill="#dff3ff" stroke="#1f6fbf" stroke-width="2.5"/></g>';
+  }
+  function chickChar(x, y, s, happy) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<ellipse cx="0" cy="10" rx="34" ry="32" fill="#ffe066" stroke="#e0b000" stroke-width="2.5"/>' +
+      '<path d="M-4 -22 Q-2 -36 6 -30 Q10 -38 12 -24" fill="#ffe066" stroke="#e0b000" stroke-width="2"/>' +
+      '<ellipse cx="-32" cy="14" rx="9" ry="14" fill="#ffd23f" transform="rotate(18 -32 14)"/>' +
+      '<ellipse cx="32" cy="14" rx="9" ry="14" fill="#ffd23f" transform="rotate(-18 32 14)"/>' +
+      cuteEyes(-12, 12, 2, happy) +
+      '<path d="M-6 14 L6 14 L0 22 Z" fill="#ff8c38" stroke="#d9681a" stroke-width="1.5" stroke-linejoin="round"/>' +
+      '<path d="M-12 42 L-12 50 M12 42 L12 50" stroke="#ff8c38" stroke-width="4" stroke-linecap="round"/></g>';
+  }
+  function bathArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-70 -10 L70 -10 C70 30 46 44 0 44 C-46 44 -70 30 -70 -10 Z" fill="#ffffff" stroke="#8fb3d9" stroke-width="3.5" stroke-linejoin="round"/>' +
+      '<ellipse cx="0" cy="-10" rx="72" ry="10" fill="#dff3ff" stroke="#8fb3d9" stroke-width="3"/>' +
+      '<path d="M-56 -16 L-56 -40 Q-56 -52 -44 -52" stroke="#9aa8b8" stroke-width="5" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="-30" cy="-26" r="6" fill="#ffffff" stroke="#b9d8f5" stroke-width="2"/><circle cx="-16" cy="-32" r="4" fill="#ffffff" stroke="#b9d8f5" stroke-width="2"/>' +
+      '<path d="M-40 44 L-46 56 M40 44 L46 56" stroke="#8fb3d9" stroke-width="5" stroke-linecap="round"/></g>';
+  }
+  function chipsArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<g fill="#ffd95a" stroke="#d9a520" stroke-width="2"><path d="M-20 0 L-16 -34 Q-12 -40 -8 -34 L-6 0 Z"/><path d="M-4 0 L-2 -40 Q2 -46 6 -40 L8 0 Z"/><path d="M10 0 L14 -32 Q18 -38 22 -32 L22 0 Z"/></g>' +
+      '<path d="M-28 -6 L28 -6 L22 36 L-22 36 Z" fill="#e64850" stroke="#8f2329" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M-24 8 L24 8" stroke="#ffd166" stroke-width="5"/></g>';
+  }
+  function sockArt(x, y, s, rot) {
+    return '<g transform="translate(' + x + ' ' + y + ') rotate(' + (rot || 0) + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-14 -40 L14 -40 L14 4 Q14 16 26 18 Q44 22 40 36 Q36 46 20 42 L-6 32 Q-14 28 -14 16 Z" fill="#ff8fbd" stroke="#c9356c" stroke-width="3" stroke-linejoin="round"/>' +
+      '<rect x="-16" y="-44" width="32" height="12" rx="4" fill="#ffffff" stroke="#c9356c" stroke-width="2.5"/>' +
+      '<path d="M20 42 Q36 46 40 36" stroke="#ffffff" stroke-width="6" fill="none" stroke-linecap="round"/></g>';
+  }
+  function clockArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-30 -34 L-44 -50 M30 -34 L44 -50" stroke="#c98a00" stroke-width="6" stroke-linecap="round"/>' +
+      '<circle cx="-38" cy="-42" r="12" fill="#ffd166" stroke="#c98a00" stroke-width="3"/><circle cx="38" cy="-42" r="12" fill="#ffd166" stroke="#c98a00" stroke-width="3"/>' +
+      '<circle cx="0" cy="0" r="42" fill="#fff6d9" stroke="#c98a00" stroke-width="5"/>' +
+      '<circle cx="0" cy="0" r="33" fill="#ffffff"/>' +
+      '<path d="M0 0 L0 -22 M0 0 L16 8" stroke="#2b2d42" stroke-width="4" stroke-linecap="round"/>' +
+      '<circle cx="0" cy="0" r="3.5" fill="#e64850"/>' +
+      '<path d="M-18 40 L-26 54 M18 40 L26 54" stroke="#c98a00" stroke-width="5" stroke-linecap="round"/></g>';
+  }
+  function lockArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-22 -6 L-22 -24 Q-22 -46 0 -46 Q22 -46 22 -24 L22 -6" stroke="#9aa8b8" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+      '<rect x="-36" y="-8" width="72" height="56" rx="12" fill="#ffd166" stroke="#c98a00" stroke-width="3.5"/>' +
+      '<circle cx="0" cy="14" r="7" fill="#6b4a00"/><rect x="-3.5" y="16" width="7" height="16" rx="3" fill="#6b4a00"/></g>';
+  }
+  function ringArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<circle cx="0" cy="8" r="26" fill="none" stroke="#ffd166" stroke-width="8"/>' +
+      '<path d="M-12 -18 L12 -18 L18 -32 L-18 -32 Z" fill="#ffd166" stroke="#c98a00" stroke-width="2"/>' +
+      '<path d="M0 -50 L8 -38 L0 -26 L-8 -38 Z" fill="#8fd3ff" stroke="#1f6fbf" stroke-width="2.5" stroke-linejoin="round"/></g>';
+  }
+  function crownArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
+      '<path d="M-30 12 L-34 -22 L-16 -6 L0 -28 L16 -6 L34 -22 L30 12 Z" fill="#ffd166" stroke="#c98a00" stroke-width="3" stroke-linejoin="round"/>' +
+      '<circle cx="0" cy="-2" r="4" fill="#ff6fa5"/><circle cx="-18" cy="2" r="3" fill="#8fd3ff"/><circle cx="18" cy="2" r="3" fill="#8fd3ff"/></g>';
+  }
+  function kingChar(x, y, s, happy) {
+    return duckChar(x, y, s, happy) + crownArt(x, y - 40 * (s || 1), (s || 1) * 0.9);
+  }
+  function noteArt(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')" fill="#6b3fb5">' +
+      '<ellipse cx="0" cy="14" rx="9" ry="6.5" transform="rotate(-18 0 14)"/><rect x="6" y="-20" width="4" height="34" rx="2"/>' +
+      '<path d="M8 -20 Q24 -16 22 -2 Q20 -12 8 -10 Z"/></g>';
+  }
+
   function wrap(inner, label) {
     return '<svg viewBox="0 0 400 300" class="story-svg" role="img" aria-label="' + (label || "Story picture") + '">' + inner + '</svg>';
   }
@@ -413,6 +515,91 @@
     "prop-cup": wrap('<rect width="400" height="300" fill="#eaf5ff"/>' + cupArt(200, 160, 2.6), "Cup"),
     "prop-cake": wrap('<rect width="400" height="300" fill="#fff1e0"/>' + cakeArt(200, 176, 2.1, true), "Cake"),
     "prop-bed": wrap('<rect width="400" height="300" fill="#f1ebff"/>' + bedArt(200, 168, 1.85), "Bed"),
+
+    /* ---------- Level 2 Story 4: The Shell on the Ship ---------- */
+    "s04-cover": wrap(
+      seaBg() + shipArt(210, 196, 1.15) + fishChar(150, 150, 0.8, true) + shellArt(262, 150, 0.8, -6) +
+      sparkles([[96, 110, 0.9], [318, 120, 1]]),
+      "A fish with a shell on a ship"
+    ),
+    "s04-p1": wrap(
+      seaBg() + fishChar(170, 170, 1.3, true) + shellArt(262, 176, 1.1, 4) + sparkles([[262, 110, 0.9]]),
+      "The fish has a shell"
+    ),
+    "s04-p2": wrap(
+      seaBg() + shipArt(220, 206, 1.25) + fishChar(196, 128, 0.85, true) + shellArt(262, 132, 0.7, -4),
+      "The fish is on a ship"
+    ),
+    "s04-p3": wrap(
+      skyMeadow("#ffe8f3", "#fff4df", "#b8e6a1", "#8ad68a") + shopArt(250, 190, 1.25) +
+      shellArt(250, 214, 0.62, 0) + fishChar(92, 206, 0.95, false) +
+      '<text x="118" y="130" font-size="40" font-weight="700" fill="#1f6fbf">?</text>',
+      "Oh no! The shell is in the shop"
+    ),
+    "s04-p4": wrap(
+      skyMeadow("#fff1db", "#fff4df", "#b8e6a1", "#8ad68a") + shopArt(262, 192, 1.15) +
+      shellArt(262, 214, 0.58, 0) + chickChar(120, 200, 1.15, true) + fishChar(60, 226, 0.6, false),
+      "The chick sees the shell"
+    ),
+    "s04-p5": wrap(
+      roomBg("#e6f4ff", "#f3d5b5") + bathArt(236, 214, 1.25) + shellArt(236, 206, 0.8, 0) +
+      chickChar(100, 196, 1.05, true),
+      "The chick puts the shell in a bath"
+    ),
+    "s04-p6": wrap(
+      roomBg("#fff4d6", "#f3d5b5") + sparkles([[86, 86, 1.0], [316, 88, 1.1], [202, 58, 0.9]]) +
+      bathArt(236, 222, 1.25) + shellArt(236, 214, 0.85, 0) + chipsArt(236, 190, 0.8) +
+      chickChar(96, 196, 1.1, true) + fishChar(330, 120, 0.6, true),
+      "Ha ha! The shell is a bath for chips"
+    ),
+
+    /* ---------- Level 2 Story 5: The King's Lost Sock ---------- */
+    "s05-cover": wrap(
+      roomBg("#f3e8ff", "#f3d5b5") + kingChar(170, 176, 1.2, true) + sockArt(270, 190, 1.3, 8) +
+      sparkles([[90, 100, 0.9], [320, 110, 1]]),
+      "The king with a pink sock"
+    ),
+    "s05-p1": wrap(
+      roomBg("#f3e8ff", "#f3d5b5") + kingChar(176, 180, 1.25, true) + sockArt(272, 190, 1.35, -6),
+      "The king has a pink sock"
+    ),
+    "s05-p2": wrap(
+      roomBg("#f3e8ff", "#f3d5b5") + kingChar(190, 184, 1.25, false) +
+      '<text x="282" y="130" font-size="52" font-weight="700" fill="#6b3fb5">?</text>' +
+      '<g opacity=".35">' + sockArt(286, 196, 1.1, 10) + '</g>',
+      "Oh no! The sock is lost"
+    ),
+    "s05-p3": wrap(
+      roomBg("#fff1db", "#f3d5b5") + clockArt(262, 176, 1.25) + kingChar(116, 190, 1.05, false),
+      "The king checks on the clock"
+    ),
+    "s05-p4": wrap(
+      roomBg("#e6f4ff", "#f3d5b5") + lockArt(262, 184, 1.35) + kingChar(116, 190, 1.05, false),
+      "The king checks in the lock"
+    ),
+    "s05-p5": wrap(
+      skyMeadow("#d7f0ff", "#fff8ea", "#b8e6a1", "#8ad68a") +
+      '<ellipse cx="250" cy="250" rx="150" ry="40" fill="#4ec1f5"/>' +
+      kingChar(104, 192, 1.0, true) + duckChar(258, 196, 1.15, true) + sockArt(262, 150, 0.95, 12) +
+      sparkles([[258, 96, 1]]),
+      "Look! A duck has the sock"
+    ),
+    "s05-p6": wrap(
+      skyMeadow("#fff3d6", "#ffe8f6", "#b8e6a1", "#8ad68a") +
+      sparkles([[96, 86, 1.0], [312, 86, 1.1], [200, 62, 1.0]]) +
+      kingChar(118, 192, 1.05, true) + duckChar(262, 192, 1.15, true) + sockArt(266, 146, 0.95, 8) +
+      noteArt(318, 130, 1.1) + noteArt(214, 112, 0.9),
+      "Ha ha! The duck sings a sock song"
+    ),
+
+    /* ---------- Level 2 picture question cards ---------- */
+    "prop-bath": wrap('<rect width="400" height="300" fill="#e6f4ff"/>' + bathArt(200, 176, 1.9) + shellArt(200, 160, 1.1, 0), "Bath"),
+    "prop-ship": wrap('<rect width="400" height="300" fill="#dff6ff"/>' + '<rect y="220" width="400" height="80" fill="#4fb8ee"/>' + shipArt(200, 190, 1.6), "Ship"),
+    "prop-shop": wrap('<rect width="400" height="300" fill="#fff1db"/>' + shopArt(200, 170, 1.7), "Shop"),
+    "prop-ducksock": wrap('<rect width="400" height="300" fill="#fff6d9"/>' + duckChar(190, 176, 1.9, true) + sockArt(206, 92, 1.3, 8), "Duck"),
+    "prop-clock": wrap('<rect width="400" height="300" fill="#fff1db"/>' + clockArt(200, 160, 1.9), "Clock"),
+    "prop-lock": wrap('<rect width="400" height="300" fill="#e6f4ff"/>' + lockArt(200, 160, 1.9), "Lock"),
+
     "prop-unicorn": wrap('<rect width="400" height="300" fill="#ffeef8"/>' + unicornChar(200, 172, 2.1, true) + appleArt(200, 52, 1.0, "#ffd166"), "Unicorn")
   };
 

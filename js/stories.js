@@ -1,4 +1,4 @@
-/* Reading Play - Phase 2 Storybook: 3 Level 1 mini-books (English-only, silly endings) */
+/* Reading Play - Storybook: 3 Level 1 mini-books + 2 Level 2 digraph mini-books (English-only, silly endings) */
 window.RP_STORIES = [
   {
     id: "s01-cat-hat",
@@ -78,6 +78,60 @@ window.RP_STORIES = [
         { id: "unicorn", label: "Unicorn", art: "prop-unicorn", emoji: "🦄", correct: true },
         { id: "bed", label: "bed", art: "prop-bed", emoji: "🛏️", correct: false },
         { id: "cup", label: "cup", art: "prop-cup", emoji: "🥤", correct: false }
+      ]
+    }
+  }  ,
+  {
+    id: "s04-shell-ship",
+    title: "The Shell on the Ship",
+    level: 2,
+    accent: "#1f6fbf",
+    coverArt: "s04-cover",
+    fallbackEmoji: "🐚",
+    titleAudio: "audio/stories/s04-shell-ship/title.mp3",
+    fullAudio: "audio/stories/s04-shell-ship/full.mp3",
+    pages: [
+      { text: "The fish has a shell.", art: "s04-p1", audio: "audio/stories/s04-shell-ship/p1.mp3", emoji: "🐚" },
+      { text: "The fish is on a ship.", art: "s04-p2", audio: "audio/stories/s04-shell-ship/p2.mp3", emoji: "🚢" },
+      { text: "Oh no! The shell is in the shop!", art: "s04-p3", audio: "audio/stories/s04-shell-ship/p3.mp3", emoji: "🏪" },
+      { text: "The chick sees the shell.", art: "s04-p4", audio: "audio/stories/s04-shell-ship/p4.mp3", emoji: "🐤" },
+      { text: "The chick puts the shell in a bath!", art: "s04-p5", audio: "audio/stories/s04-shell-ship/p5.mp3", emoji: "🛁" },
+      { text: "Ha ha! The shell is a bath for chips!", art: "s04-p6", audio: "audio/stories/s04-shell-ship/p6.mp3", emoji: "🍟" }
+    ],
+    question: {
+      text: "Where is the shell at the end?",
+      audio: "audio/stories/s04-shell-ship/q1.mp3",
+      options: [
+        { id: "bath", label: "bath", art: "prop-bath", emoji: "🛁", correct: true },
+        { id: "ship", label: "ship", art: "prop-ship", emoji: "🚢", correct: false },
+        { id: "shop", label: "shop", art: "prop-shop", emoji: "🏪", correct: false }
+      ]
+    }
+  },
+  {
+    id: "s05-king-sock",
+    title: "The King's Lost Sock",
+    level: 2,
+    accent: "#6b3fb5",
+    coverArt: "s05-cover",
+    fallbackEmoji: "🧦",
+    titleAudio: "audio/stories/s05-king-sock/title.mp3",
+    fullAudio: "audio/stories/s05-king-sock/full.mp3",
+    pages: [
+      { text: "The king has a pink sock.", art: "s05-p1", audio: "audio/stories/s05-king-sock/p1.mp3", emoji: "🧦" },
+      { text: "Oh no! The sock is lost!", art: "s05-p2", audio: "audio/stories/s05-king-sock/p2.mp3", emoji: "🤴" },
+      { text: "Is the sock on the clock? No!", art: "s05-p3", audio: "audio/stories/s05-king-sock/p3.mp3", emoji: "⏰" },
+      { text: "Is the sock in the lock? No!", art: "s05-p4", audio: "audio/stories/s05-king-sock/p4.mp3", emoji: "🔒" },
+      { text: "Look! A duck has the sock!", art: "s05-p5", audio: "audio/stories/s05-king-sock/p5.mp3", emoji: "🦆" },
+      { text: "Ha ha! The duck sings a sock song!", art: "s05-p6", audio: "audio/stories/s05-king-sock/p6.mp3", emoji: "🎵" }
+    ],
+    question: {
+      text: "Who has the king's sock?",
+      audio: "audio/stories/s05-king-sock/q1.mp3",
+      options: [
+        { id: "duck", label: "duck", art: "prop-ducksock", emoji: "🦆", correct: true },
+        { id: "clock", label: "clock", art: "prop-clock", emoji: "⏰", correct: false },
+        { id: "lock", label: "lock", art: "prop-lock", emoji: "🔒", correct: false }
       ]
     }
   }

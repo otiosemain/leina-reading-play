@@ -18,7 +18,8 @@
              unlockedColors: ["classic"], unlockedAccessories: [],
              equippedColor: "classic", colorUpdatedAt: 0,
              equippedAccessory: "none", accessoryUpdatedAt: 0,
-             blindBoxesOpened: 0, coinsSpent: 0, coinsEarned: 0 };
+             blindBoxesOpened: 0, coinsSpent: 0, coinsEarned: 0,
+             selectedLevel: 1, levelUpdatedAt: 0 };
   }
   function validPet(p) { return VALID_PETS.indexOf(p) !== -1; }
   function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
@@ -85,6 +86,15 @@
     normalizeCoins(s);
   }
 
+  /* Level 2: selectedLevel (1 or 2) is the level chip she last tapped; newest explicit tap wins.
+     Missing/invalid values fall back to 1. The older "level" field is left untouched. */
+  function validLevel(n) { n = Number(n); return n === 1 || n === 2; }
+  function normalizeLevel(s) {
+    if (!validLevel(s.selectedLevel)) s.selectedLevel = 1;
+    s.selectedLevel = Number(s.selectedLevel);
+    s.levelUpdatedAt = num(s.levelUpdatedAt);
+  }
+
   function load() {
     var s = fresh();
     try {
@@ -105,6 +115,7 @@
       }
     } catch (e) { /* storage blocked: play in memory */ }
     normalizeShop(s);
+    normalizeLevel(s);
     return s;
   }
 
@@ -204,6 +215,8 @@
       function (c) { return typeof c === "string" && (c === "none" || ACCESSORIES.indexOf(c) !== -1); }, "none");
     out.equippedAccessory = acc.v; out.accessoryUpdatedAt = acc.t;
     normalizeShop(out);
+    var lvl = newerChoice(local.selectedLevel, num(local.levelUpdatedAt), cloud.selectedLevel, num(cloud.levelUpdatedAt), validLevel, 1);
+    out.selectedLevel = Number(lvl.v); out.levelUpdatedAt = lvl.t;
 
     out.updatedAt = Math.max(num(local.updatedAt), num(cloud.updatedAt), Date.now());
     return out;
@@ -262,6 +275,11 @@
       return { isFirst: isFirst, coinsAdded: coinsAdded, starsAdded: starsAdded, done: state.stories[id].done };
     },
     setLevel: function (l) { state.level = l; save(); },
+    getSelectedLevel: function () { return validLevel(state.selectedLevel) ? Number(state.selectedLevel) : 1; },
+    setSelectedLevel: function (l) {
+      if (!validLevel(l)) return;
+      state.selectedLevel = Number(l); state.levelUpdatedAt = Date.now(); save();
+    },
 
     /* ---- Phase 3 shop ---- */
     lockedItems: lockedPool,
@@ -313,6 +331,7 @@
       if (!validPet(state.selectedPet)) state.selectedPet = null;
       state.stories = cleanStories(state.stories);
       normalizeShop(state);
+      normalizeLevel(state);
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
       notify("cloud");
       return state;
